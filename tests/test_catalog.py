@@ -216,6 +216,9 @@ def test_the_pack_entries_come_back_and_your_own_stay(seeded):
     ({"name": "N", "repo": "o/n", "file": "C:/models/n.gguf"}, "inside the repository"),
     ({"name": "N", "file": "relative/n.gguf"}, "full path"),
     ({"name": "N", "file": "\\\\server\\share\\n.gguf"}, "Network"),
+    ({"name": "N", "file": "//server/share/n.gguf"}, "Network"),
+    ({"name": "N", "file": r"\\?\UNC\server\share\n.gguf"}, "Network"),
+    ({"name": "N", "repo": "//server/share", "file": "n.gguf"}, "Network"),
     ({"name": "N", "repo": "o/n", "file": "n.gguf", "download_gb": -1}, "0 or more"),
     ({"name": "N", "repo": "o/n", "file": "n.gguf", "download_gb": "big"}, "number"),
     ({"name": "N", "repo": "o/n", "file": "n.gguf", "note": "two\nlines"}, "one line"),
@@ -224,6 +227,11 @@ def test_the_pack_entries_come_back_and_your_own_stay(seeded):
 def test_what_the_list_refuses(raw, reason):
     with pytest.raises(catalog.CatalogWriteError, match=reason):
         catalog.clean_entry(raw)
+
+
+@pytest.mark.parametrize("file", ["/models/n.gguf", "C:/models/n.gguf", r"\\?\C:\models\n.gguf"])
+def test_network_check_preserves_local_paths(file):
+    assert not paths.is_network_path(file)
 
 
 def test_a_file_on_this_machine_needs_no_repository(tmp_path):

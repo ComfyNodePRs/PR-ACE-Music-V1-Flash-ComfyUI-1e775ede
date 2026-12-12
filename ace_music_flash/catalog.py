@@ -342,13 +342,6 @@ def raw_entries() -> list:
     return [copy.deepcopy(raw) for raw in _data().get(SECTION) or [] if isinstance(raw, dict)]
 
 
-def _is_network(path: str) -> bool:
-    text = path.replace("/", "\\") if os.name == "nt" else path
-    if text.startswith("\\\\?\\") or text.startswith("\\\\.\\"):
-        return False
-    return text.startswith("\\\\") or (os.name == "nt" and path.startswith("//"))
-
-
 def _line(value, limit: int, what: str) -> str:
     text = "" if value is None else str(value).strip()
     if "\n" in text or "\r" in text:
@@ -379,7 +372,7 @@ def clean_entry(raw: dict) -> dict:
             "Name the model rather than its file, for example 'Qwen3.5-9B Q4_K_M'.")
     repo = _line(raw.get("repo"), 200, "The repository")
     file = _line(raw.get("file"), 400, "The file")
-    if _is_network(repo) or _is_network(file):
+    if paths.is_network_path(repo) or paths.is_network_path(file):
         raise CatalogWriteError(
             "Network paths are not accepted here. Copy the file into ComfyUI/models/LLM, "
             "or write the path into writers.json by hand.")

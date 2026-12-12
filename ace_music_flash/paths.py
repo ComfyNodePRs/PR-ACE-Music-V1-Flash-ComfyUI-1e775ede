@@ -22,10 +22,8 @@ _EXTENDED_LOCAL = re.compile(r"^\\\\[?.]\\[A-Za-z]:")
 
 
 def is_network_path(value: str) -> bool:
-    """Whether this string names a UNC share rather than something local."""
-    text = (value or "").strip()
-    if os.name == "nt":
-        text = text.replace("/", "\\")
+    """Recognize UNC paths in portable catalogs and workflows on every host."""
+    text = (value or "").strip().replace("/", "\\")
     return text.startswith("\\\\") and not _EXTENDED_LOCAL.match(text)
 
 
