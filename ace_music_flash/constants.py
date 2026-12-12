@@ -7,6 +7,7 @@ CATEGORY = "ACE Music Flash"
 ADVANCED_CATEGORY = CATEGORY + "/Advanced"
 MAX_SEED = 2 ** 53 - 1
 REVISION = "7ab6aa1b07c516cc8fdd8fad32b1dce1a91c3c99"
+TRANSPOSE_LIMIT = 12
 STAGES = {
     "plan": (1.0, 30, 0.9, 1.0, 0),
     "abc": (0.7, 30, 0.9, 1.005, 100),
@@ -21,7 +22,8 @@ FIELDS = {
 }
 DEFAULTS = dict(checkpoint="auto", backend="auto", score_mode="auto", steps=15, cfg=1.0,
                 sampler_seed=-1, download="auto", loop_depth=2, max_abc_tokens=8192,
-                sampler="ab3", scheduler="simple")
+                sampler="ab3", scheduler="simple", transpose=0, vocals_only=False,
+                device="auto", low_vram=False, keep_model_loaded=False)
 for stage, values in STAGES.items():
     DEFAULTS.update({f"{stage}_{key}": val for key, val in zip(FIELDS, values)})
 
@@ -75,3 +77,63 @@ def auto_seconds(lyrics):
     from .planning import duration_limit
 
     return duration_limit(0, lyrics, "")[0]
+
+OPTIONS_TYPE = "ACE_FLASH_OPTIONS"
+CAPTURE_MODE = "thread_local"
+WEIGHTS_NAME = "model.safetensors"
+CONFIG_NAME = "config.json"
+REPACK_REPO = "Comfy-Org/YuE2"
+AUDIO_ENCODERS_SUBDIR = "audio_encoders"
+SHEETSAGE_NAME = "sheetsage2_bf16.safetensors"
+SHEETSAGE_PATH = AUDIO_ENCODERS_SUBDIR + "/" + SHEETSAGE_NAME
+SHEETSAGE_BYTES = 1386868122
+SHEETSAGE_MARKERS = ("encoder.feature_extractor.mel_mean", "decoder.layernorm_embedding.weight",
+                     "layer_weight")
+
+
+ASR_REPO = "Qwen/Qwen3-ASR-1.7B-hf"
+ASR_DIRNAME = "Qwen3-ASR-1.7B"
+ASR_TOKENIZER_NAME = "tokenizer.json"
+ASR_FILES = (WEIGHTS_NAME, ASR_TOKENIZER_NAME, CONFIG_NAME)
+ASR_BYTES = 4076193080
+ASR_MARKER = "model.multi_modal_projector.linear_2.weight"
+ASR_MARKER_SHAPE = [2048, 1024]
+
+
+WHISPER_REPO = "openai/whisper-large-v3-turbo"
+WHISPER_DIRNAME = "whisper-large-v3-turbo"
+WHISPER_TOKENIZER_NAME = "tokenizer.json"
+WHISPER_GENERATION_NAME = "generation_config.json"
+WHISPER_FILES = (WEIGHTS_NAME, WHISPER_TOKENIZER_NAME, WHISPER_GENERATION_NAME)
+WHISPER_BYTES = 1617824864
+
+
+ALIGNER_REPO = "Qwen/Qwen3-ForcedAligner-0.6B"
+ALIGNER_DIRNAME = "Qwen3-ForcedAligner-0.6B"
+ALIGNER_FILES = (WEIGHTS_NAME, CONFIG_NAME)
+ALIGNER_BYTES = 1835544544
+ALIGNER_KIND = "qwen3_forced_aligner"
+
+
+VOCALS_REPO = "KimberleyJSN/melbandroformer"
+VOCALS_REVISION = "ac9b0614ab3cd7f77219e18ba494dfd93956c348"
+VOCALS_NAME = "MelBandRoformer.ckpt"
+VOCALS_BYTES = 913106900
+VOCALS_MARKERS = ("band_split.to_features.0.0.gamma", "mask_estimators.0.to_freqs.0.0.0.weight",
+                  "layers.0.0.layers.0.0.to_gates.weight")
+
+AUX_REVISIONS = {
+    REPACK_REPO: "2f76ca75e6ee094169de899cc7fc99d6887e2196",
+    ASR_REPO: "bcd2b5b7f32b480ab5790554cfa8347f246a14f3",
+    WHISPER_REPO: "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+    ALIGNER_REPO: "c7cbfc2048c462b0d63a45797104fc9db3ad62b7",
+    VOCALS_REPO: VOCALS_REVISION,
+}
+AUX_DIGESTS = {
+    (REPACK_REPO, SHEETSAGE_PATH): "5fd960ce3df281e3f3a889d174584d88f96247711480cf96377b12d7e8b6adc5",
+    (ASR_REPO, WEIGHTS_NAME): "2db53c7d81bd9b8cbc6a074e89be2c968a0d373fb4ee68bb1b1e14f7042dfee1",
+    (ASR_REPO, ASR_TOKENIZER_NAME): "fe1fad59be22a41ee293363fcf95fdedbc7c93f3b49270b1d2e18bd1399a7a05",
+    (WHISPER_REPO, WEIGHTS_NAME): "542566a422ae4f3fd23f1ba11add198fca01bbf82e66e6a2857b3f608b1eb9d1",
+    (ALIGNER_REPO, WEIGHTS_NAME): "47831d0e82f96b20e9034dba01a075ee06436654719f6a68289e49f1b65ce0e7",
+    (VOCALS_REPO, VOCALS_NAME): "87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e",
+}

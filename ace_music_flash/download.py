@@ -300,6 +300,8 @@ def plan(repo_id: str, wanted: dict, revision: str = "main", token=None) -> list
     the day this was written. A path that has disappeared from the repository
     is said out loud here instead of becoming a 404 mid-transfer.
     """
+    from .constants import AUX_DIGESTS, AUX_REVISIONS
+
     sizes = list_repo_files(repo_id, revision, token)
     items = []
     for repo_path, dest in wanted.items():
@@ -308,7 +310,8 @@ def plan(repo_id: str, wanted: dict, revision: str = "main", token=None) -> list
                 "'" + repo_id + "' no longer has " + repo_path
                 + ". The repository has been rearranged; update this pack.")
         _safe_name(repo_path)
-        items.append(Item(repo_path, dest, sizes[repo_path]))
+        digest = AUX_DIGESTS.get((repo_id, repo_path), "") if revision == AUX_REVISIONS.get(repo_id) else ""
+        items.append(Item(repo_path, dest, sizes[repo_path], digest))
     return items
 
 
@@ -449,12 +452,13 @@ def fetch(repo_id: str, wanted: dict, title: str, progress=None,
           revision: str = "main") -> int:
     """Mirror the named files of one repository, skipping what is already whole.
 
-    A file that is present but the wrong size is not a file, it is the remains
-    of something that went wrong; it is removed rather than resumed, because
-    there is no telling which of its bytes are good.
+    Leave conflicting local files alone. Pin revisions for the auxiliary models.
     """
+    from .constants import AUX_REVISIONS
     from .progress import TransferReporter
 
+    if revision == "main":
+        revision = AUX_REVISIONS.get(repo_id, revision)
     token = access_token()
     if progress is not None:
         progress.text("Listing " + repo_id)
@@ -582,3 +586,212 @@ def fetch_writer(settings: dict, progress=None) -> str:
     fetch(WRITER_REPO, wanted,
           "Downloading the writer model ({})".format(human_size(WRITER_BYTES)), progress)
     return list(wanted.values())[0]
+
+
+def sheetsage_wanted() -> dict:
+    """SheetSage2's one file, and where ComfyUI expects audio encoders."""
+    from .constants import SHEETSAGE_NAME, SHEETSAGE_PATH
+
+    return {SHEETSAGE_PATH: os.path.join(paths.audio_encoders_root(), SHEETSAGE_NAME)}
+
+
+def fetch_sheetsage(progress=None) -> str:
+    """Comfy-Org's SheetSage2 file, into ComfyUI/models/audio_encoders.
+
+    Always this file, whatever 'download' names: m-a-p publish SheetSage2 only
+    as adapters over a separate encoder, which this pack does not read.
+    """
+    from .constants import SHEETSAGE_BYTES
+
+    from .constants import REPACK_REPO
+
+    wanted = sheetsage_wanted()
+    fetch(REPACK_REPO, wanted, "Downloading SheetSage2 ({})".format(human_size(SHEETSAGE_BYTES)), progress)
+    return list(wanted.values())[0]
+
+
+def ensure_sheetsage(settings: dict, progress=None) -> str:
+    """SheetSage2's weights, fetched first when the machine has not got them and downloading is on."""
+    from . import discovery
+
+    found = discovery.find_sheetsage()
+    if found:
+        return found
+    if settings.get("download", "auto") == "off":
+        raise FileNotFoundError(
+            discovery.sheetsage_missing_message(paths.sheetsage_roots())
+            + "\n\nOr set 'download' in ACE Flash Options to 'auto', and the node will fetch it itself.")
+    path = fetch_sheetsage(progress)
+    if progress is not None:
+        progress.text("Download finished")
+    return path
+
+
+def asr_wanted() -> dict:
+    """Qwen3-ASR-1.7B's three files, into their own folder under models/ace_music_flash."""
+    from .constants import ASR_DIRNAME, ASR_FILES
+
+    folder = os.path.join(paths.models_root(), ASR_DIRNAME)
+    return {name: os.path.join(folder, name) for name in ASR_FILES}
+
+
+def fetch_asr(progress=None) -> str:
+    """Qwen's release of the speech model, whatever 'download' names; the folder it landed in."""
+    from .constants import ASR_BYTES, ASR_REPO
+
+    wanted = asr_wanted()
+    fetch(ASR_REPO, wanted, "Downloading Qwen3-ASR-1.7B ({})".format(human_size(ASR_BYTES)), progress)
+    return os.path.dirname(list(wanted.values())[0])
+
+
+def ensure_asr(settings: dict, progress=None) -> str:
+    """The speech model's folder, fetched first when the machine has not got it and downloading is on."""
+    from . import discovery
+
+    found = discovery.find_asr()
+    if found:
+        return found
+    if settings.get("download", "auto") == "off":
+        raise FileNotFoundError(
+            discovery.asr_missing_message(paths.asr_roots())
+            + "\n\nOr set 'download' in ACE Flash Options to 'auto', and the node will fetch it itself.")
+    folder = fetch_asr(progress)
+    if progress is not None:
+        progress.text("Download finished")
+    return folder
+
+
+def whisper_wanted() -> dict:
+    """Whisper large-v3 turbo's three files, into their own folder under models/ace_music_flash."""
+    from .constants import WHISPER_DIRNAME, WHISPER_FILES
+
+    folder = os.path.join(paths.models_root(), WHISPER_DIRNAME)
+    return {name: os.path.join(folder, name) for name in WHISPER_FILES}
+
+
+def fetch_whisper(progress=None) -> str:
+    """OpenAI's release of Whisper large-v3 turbo, whatever 'download' names; the folder it landed in."""
+    from .constants import WHISPER_BYTES, WHISPER_REPO
+
+    wanted = whisper_wanted()
+    fetch(WHISPER_REPO, wanted, "Downloading Whisper large-v3 turbo ({})".format(human_size(WHISPER_BYTES)), progress)
+    return os.path.dirname(list(wanted.values())[0])
+
+
+def ensure_whisper(settings: dict, progress=None) -> str:
+    """Whisper's folder, fetched first when the machine has not got it and downloading is on."""
+    from . import discovery
+
+    found = discovery.find_whisper()
+    if found:
+        return found
+    if settings.get("download", "auto") == "off":
+        raise FileNotFoundError(
+            discovery.whisper_missing_message(paths.asr_roots())
+            + "\n\nOr set 'download' in ACE Flash Options to 'auto', and the node will fetch it itself.")
+    folder = fetch_whisper(progress)
+    if progress is not None:
+        progress.text("Download finished")
+    return folder
+
+
+def aligner_wanted() -> dict:
+    """The forced aligner's two files, into their own folder under models/ace_music_flash."""
+    from .constants import ALIGNER_DIRNAME, ALIGNER_FILES
+
+    folder = os.path.join(paths.models_root(), ALIGNER_DIRNAME)
+    return {name: os.path.join(folder, name) for name in ALIGNER_FILES}
+
+
+def fetch_aligner(progress=None) -> str:
+    """Qwen's release of the forced aligner, whatever 'download' names; the folder it landed in."""
+    from .constants import ALIGNER_BYTES, ALIGNER_REPO
+
+    wanted = aligner_wanted()
+    fetch(ALIGNER_REPO, wanted, "Downloading Qwen3-ForcedAligner-0.6B ({})".format(
+        human_size(ALIGNER_BYTES)), progress)
+    return os.path.dirname(list(wanted.values())[0])
+
+
+def ensure_aligner(settings: dict, progress=None) -> str:
+    """The aligner's folder, fetched first when the machine has not got it and downloading is on."""
+    from . import discovery
+
+    found = discovery.find_aligner()
+    if found:
+        return found
+    if settings.get("download", "auto") == "off":
+        raise FileNotFoundError(
+            discovery.aligner_missing_message(paths.asr_roots())
+            + "\n\nOr set 'download' in ACE Flash Options to 'auto', and the node will fetch it itself.")
+    folder = fetch_aligner(progress)
+    if progress is not None:
+        progress.text("Download finished")
+    return folder
+
+
+def aligner_tokenizer(folder: str, settings: dict, progress=None) -> str:
+    """The file the aligner reads words with: its own, the speech model's, or a copy fetched beside it.
+
+    Qwen ships the aligner with a vocabulary and a merge list instead of the
+    one file the ``tokenizers`` library reads here. The speech model's file is
+    the same tokenizer -- the same entries and the same merges, compared --
+    and whoever edits the words of a song may well have it already.
+    """
+    from . import discovery
+    from .constants import ASR_REPO, ASR_TOKENIZER_NAME
+
+    here = os.path.join(folder, ASR_TOKENIZER_NAME)
+    if os.path.isfile(here):
+        return here
+    speech = discovery.find_asr()
+    if speech:
+        beside = os.path.join(speech, ASR_TOKENIZER_NAME)
+        if os.path.isfile(beside):
+            return beside
+    if settings.get("download", "auto") == "off":
+        raise FileNotFoundError(
+            discovery.aligner_tokenizer_message(here)
+            + "\n\nOr set 'download' in ACE Flash Options to 'auto', and the node will fetch it itself.")
+    fetch(ASR_REPO, {ASR_TOKENIZER_NAME: here},
+          "Downloading the tokenizer the words are read with", progress)
+    return here
+
+
+def vocals_wanted() -> dict:
+    """The voice separator's one file, into models/ace_music_flash."""
+    from .constants import VOCALS_NAME
+
+    return {VOCALS_NAME: os.path.join(paths.models_root(), VOCALS_NAME)}
+
+
+def fetch_vocals(progress=None) -> str:
+    """Kimberley Jensen's released weights at the pinned revision, whatever 'download' names; the file's path.
+
+    Pinned because the repository is one person's and a later upload under the
+    same name would be a different model from the one this pack was checked
+    against.
+    """
+    from .constants import VOCALS_BYTES, VOCALS_REPO, VOCALS_REVISION
+
+    wanted = vocals_wanted()
+    fetch(VOCALS_REPO, wanted, "Downloading Mel-Band RoFormer ({})".format(human_size(VOCALS_BYTES)), progress,
+          revision=VOCALS_REVISION)
+    return list(wanted.values())[0]
+
+
+def ensure_vocals(settings: dict, progress=None) -> str:
+    """The voice separator's weights, fetched first when the machine has not got them and downloading is on."""
+    from . import discovery
+
+    found = discovery.find_vocals()
+    if found:
+        return found
+    if settings.get("download", "auto") == "off":
+        raise FileNotFoundError(
+            discovery.vocals_missing_message(paths.search_roots())
+            + "\n\nOr set 'download' in ACE Flash Options to 'auto', and the node will fetch it itself.")
+    path = fetch_vocals(progress)
+    if progress is not None:
+        progress.text("Download finished")
+    return path

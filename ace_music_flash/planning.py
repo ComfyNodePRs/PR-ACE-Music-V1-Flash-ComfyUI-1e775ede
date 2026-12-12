@@ -88,3 +88,24 @@ def check_tokens(clip, caption, lyrics, duration, abc, plan):
         count = len(tok.dit.encode(value, add_special_tokens=False).ids)
         if count > limit:
             raise ValueError(f"Shorten {name}. DiT needs {count}/{limit} tokens including metadata.")
+
+
+def score_plan(abc, text, caption, duration):
+    """Align the first tempo, meter and key of an edited ABC with ACE plan fields."""
+    import yaml
+
+    meta = plan_data(text) if text.strip() else {"caption": caption}
+    fields = {}
+    if tempo := re.search(r"(?m)^Q:[ \t]*(?:1/4[ \t]*=[ \t]*)?(\d+)[ \t]*\r?$", abc):
+        fields["bpm"] = int(tempo[1])
+    if meter := re.search(r"(?m)^M:[ \t]*(\d+)/4[ \t]*\r?$", abc):
+        fields["timesignature"] = int(meter[1])
+    if key := re.search(r"(?m)^K:[ \t]*([A-G][#b]?)(m|min|maj)?[ \t]*\r?$", abc):
+        fields["keyscale"] = key[1] + (" minor" if key[2] in ("m", "min") else " major")
+    if not fields:
+        return text
+    fields["duration"] = int(duration) if int(duration) == duration else duration
+    if all(str(meta.get(k)) == str(v) for k, v in fields.items()):
+        return text
+    meta.update(fields)
+    return yaml.safe_dump(meta, sort_keys=False, allow_unicode=True).strip()

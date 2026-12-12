@@ -115,10 +115,11 @@ def test_backend_resolution(monkeypatch):
 
 
 def test_schemas_and_metadata(folder):
-    fields = nodes.Options.INPUT_TYPES()["required"]
+    spec = nodes.Options.INPUT_TYPES()
+    fields = {**spec["required"], **spec["optional"]}
     defaults = {k: v[1]["default"] if len(v) > 1 else v[0][0] for k, v in fields.items()}
     assert defaults == DEFAULTS == nodes.Options().build()[0]
-    assert len(nodes.NODE_CLASS_MAPPINGS) == 9
+    assert len(nodes.NODE_CLASS_MAPPINGS) == 12
     info = dict(format="ace-flash-info/1", lm_seed=0, sampler_seed=2**53-1, steps=15,
                 lyrics="test", caption="cap", model_name="flash", score_abc="abc", plan_yaml=None)
     out = nodes.GenerationInfo().parse(json.dumps(info))
@@ -187,3 +188,51 @@ def test_writer_instrumental_and_repair(monkeypatch):
     assert call("piano", "auto", "auto", "short", 0, False, instrumental=True)[1] == ""
     assert "Rain falls" in call("rain", "auto", "auto", "short", 7, False)[1]
     assert seeds == [0, 7, 8]
+
+
+def test_cover_synchronizes_the_generated_plan_but_keeps_user_yaml(monkeypatch):
+    pytest.importorskip("yaml")
+    from ace_music_flash import generation
+
+    calls = []
+
+    def make_plan(*args, **kwargs):
+        calls.append(kwargs["max_abc_tokens"])
+        return SimpleNamespace(result=("ignore me", "language: ru\ncaption: swing\nbpm: 75"))
+
+    session = generation.Session.__new__(generation.Session)
+    session.ops = SimpleNamespace(AceMusicFlashGenerateABC=SimpleNamespace(execute=make_plan))
+    session.progress = session.clip = None
+    session.backend = SimpleNamespace(name="test", revision="123")
+    session.opts, session.name = DEFAULTS.copy(), "flash"
+    monkeypatch.setattr(generation, "check_tokens", lambda *a: None)
+    monkeypatch.setattr(generation, "stage", lambda *a: None)
+    score = "X:1\nM:3/4\nQ:1/4=104\nK:Cm\nV: Vocal\nC3|"
+    for supplied in ["", "caption: waltz\nbpm: 94"]:
+        plan = session.plan("folk", "[Verse]\nRain", 28, 1, score, supplied)
+        assert plan["score_abc"] == score and plan["score_source"] == "provided"
+        if supplied:
+            assert plan["plan_yaml"] == supplied
+        else:
+            assert planning.plan_data(plan["plan_yaml"]) == dict(
+                bpm=104, timesignature=3, duration=28, caption="swing", language="ru", keyscale="C minor")
+    assert calls == [1]
+
+
+def test_decode_overrides_separation_without_changing_latents(monkeypatch):
+    from ace_music_flash import generation
+
+    items = []
+    info = dict(render_options=dict(vocals_only=True, steps=17), model_name="flash", backend_used="bundled")
+    data = dict(format="ace-flash-latents/1", info=info)
+
+    def fake(opts, unique_id, pinned):
+        items.append(opts)
+        return SimpleNamespace(decode=lambda tensor: (tensor, ""))
+
+    monkeypatch.setattr(generation, "Session", fake)
+    for options in (None, {"vocals_only": False, "steps": 10}):
+        assert nodes.DecodeLatents().decode(data, options=options)[0] is data
+    assert [opts["vocals_only"] for opts in items] == [True, False]
+    assert all(opts["steps"] == 17 for opts in items)
+    assert info["render_options"]["vocals_only"] is True

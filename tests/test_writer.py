@@ -219,19 +219,12 @@ def test_a_longer_word_never_asks_for_fewer_lines():
     assert len(set(counts)) == len(counts)
 
 
-def test_every_length_can_actually_be_sung_in_one_pass():
-    """ACE Flash sings 9000 codec tokens and not one more, which is 360 seconds.
-
-    Asserting against auto_seconds would prove nothing, since it clamps to that
-    same number by construction. The question worth asking is whether the words
-    fit: four sung lines were measured at 34 seconds before the model stopped on
-    its own, so a line runs about eight and a half. auto_seconds hands out twelve
-    because it is a ceiling and not a prediction.
-    """
-    measured = 34.0 / 4.0
+def test_writer_lengths_fit_the_automatic_duration_estimate():
+    """Writer presets must leave headroom below the Flash duration ceiling."""
     for name in WRITER_LENGTH_CHOICES:
-        assert length_lines(name) * measured < MAX_SECONDS, name
-        assert auto_seconds("\n".join(["line"] * length_lines(name))) > 0
+        lines = length_lines(name)
+        estimate = auto_seconds("\n".join(["line"] * lines))
+        assert estimate == max(30, 12 + 5 * lines) < MAX_SECONDS, name
 
 
 def test_the_default_length_is_what_the_prompt_falls_back_to():

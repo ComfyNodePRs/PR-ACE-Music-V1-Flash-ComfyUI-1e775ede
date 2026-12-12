@@ -1,0 +1,377 @@
+{
+  "id": "8240092d-4828-486f-85a0-cce8adc8569d",
+  "revision": 0,
+  "last_node_id": 4,
+  "last_link_id": 4,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "AceFlashGenerateSong",
+      "pos": [
+        600,
+        130
+      ],
+      "size": [
+        465,
+        540
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AceFlashGenerateSong"
+      },
+      "inputs": [
+        {
+          "localized_name": "caption",
+          "name": "caption",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "caption"
+          }
+        },
+        {
+          "localized_name": "lyrics",
+          "name": "lyrics",
+          "type": "STRING",
+          "link": 4,
+          "widget": {
+            "name": "lyrics"
+          }
+        },
+        {
+          "localized_name": "duration",
+          "name": "duration",
+          "type": "FLOAT",
+          "widget": {
+            "name": "duration"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "score_abc",
+          "name": "score_abc",
+          "shape": 7,
+          "type": "STRING",
+          "link": 3,
+          "widget": {
+            "name": "score_abc"
+          }
+        },
+        {
+          "localized_name": "options",
+          "name": "options",
+          "shape": 7,
+          "type": "ACE_FLASH_OPTIONS",
+          "link": null
+        },
+        {
+          "localized_name": "plan_yaml",
+          "name": "plan_yaml",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "plan_yaml"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "audio",
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            1
+          ]
+        },
+        {
+          "localized_name": "score_abc",
+          "name": "score_abc",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "generation_info",
+          "name": "generation_info",
+          "type": "STRING",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        "Acoustic folk, gentle vocals, piano and guitar",
+        "",
+        0,
+        7,
+        "fixed",
+        "",
+        ""
+      ]
+    },
+    {
+      "id": 2,
+      "type": "SaveAudio",
+      "pos": [
+        1100,
+        130
+      ],
+      "size": [
+        330,
+        120
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.48.1",
+        "Node name for S&R": "SaveAudio"
+      },
+      "inputs": [
+        {
+          "localized_name": "audio",
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 1
+        },
+        {
+          "localized_name": "filename_prefix",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "audioUI",
+          "name": "audioUI",
+          "type": "AUDIO_UI",
+          "widget": {
+            "name": "audioUI"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "audio",
+          "name": "audio",
+          "type": "AUDIO",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "ACE-Flash/MIDI"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "PreviewAny",
+      "pos": [
+        1100,
+        370
+      ],
+      "size": [
+        410,
+        300
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.48.1",
+        "Node name for S&R": "PreviewAny"
+      },
+      "inputs": [
+        {
+          "localized_name": "source",
+          "name": "source",
+          "type": "*",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": []
+    },
+    {
+      "id": 4,
+      "type": "AceFlashLoadMidi",
+      "pos": [
+        20,
+        130
+      ],
+      "size": [
+        465,
+        540
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AceFlashLoadMidi"
+      },
+      "inputs": [
+        {
+          "localized_name": "midi",
+          "name": "midi",
+          "type": "COMBO",
+          "widget": {
+            "name": "midi"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "mode",
+          "name": "mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "vocal_track",
+          "name": "vocal_track",
+          "type": "COMBO",
+          "widget": {
+            "name": "vocal_track"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "instrument_track",
+          "name": "instrument_track",
+          "type": "COMBO",
+          "widget": {
+            "name": "instrument_track"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "score_abc",
+          "name": "score_abc",
+          "shape": 7,
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "score_abc"
+          }
+        },
+        {
+          "localized_name": "lyrics",
+          "name": "lyrics",
+          "shape": 7,
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "lyrics"
+          }
+        },
+        {
+          "localized_name": "without_sections",
+          "name": "without_sections",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "without_sections"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "score_abc",
+          "name": "score_abc",
+          "type": "STRING",
+          "links": [
+            3
+          ]
+        },
+        {
+          "localized_name": "lyrics",
+          "name": "lyrics",
+          "type": "STRING",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "widgets_values": [
+        "",
+        "full",
+        "auto",
+        "auto",
+        "",
+        "",
+        false
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "AUDIO"
+    ],
+    [
+      2,
+      1,
+      2,
+      3,
+      0,
+      "STRING"
+    ],
+    [
+      3,
+      4,
+      0,
+      1,
+      4,
+      "STRING"
+    ],
+    [
+      4,
+      4,
+      1,
+      1,
+      1,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.84,
+      "offset": [
+        45,
+        20
+      ]
+    }
+  },
+  "version": 0.4
+}

@@ -4,11 +4,11 @@ import logging
 import os
 import re
 
-from .constants import MODELS_SUBDIR, WRITER_SUBDIR
+from .constants import AUDIO_ENCODERS_SUBDIR, MODELS_SUBDIR, WRITER_SUBDIR
 
 log = logging.getLogger(__name__)
 
-SCAN_FOLDERS = (MODELS_SUBDIR, "diffusion_models", "vae", "LLM", "checkpoints")
+SCAN_FOLDERS = (MODELS_SUBDIR, "YuE2", AUDIO_ENCODERS_SUBDIR, "diffusion_models", "vae", "LLM", "checkpoints")
 
 GGUF_SUBDIR = WRITER_SUBDIR
 GGUF_FOLDERS = (WRITER_SUBDIR, "llm", "text_encoders", "clip", "transformers",
@@ -100,7 +100,7 @@ def _override_root() -> str:
 
 
 def models_root() -> str:
-    """ComfyUI/models/ACE Flash, registered and created on first use.
+    """ComfyUI/models/ace_music_flash, registered and created on first use.
 
     This is the one directory the pack writes to, so it is also the only one it
     creates. Registering it with folder_paths is what lets a user redirect it
@@ -281,3 +281,115 @@ def hf_repo_for(path: str) -> str:
             return ""
         walk = parent
     return ""
+
+
+def audio_encoders_root() -> str:
+    """ComfyUI/models/audio_encoders, where Comfy-Org's SheetSage2 file belongs.
+
+    The same reasoning as for the checkpoint: it is where their repository puts
+    it and where ComfyUI's own audio encoder loader looks, so one copy serves
+    both. An existing registered path wins, and without ComfyUI the pack's own
+    root stands in. With ACE_FLASH_MODELS_ROOT set it is the audio_encoders folder
+    inside that root, where the search and the refusal message look.
+    """
+    folder_paths = _folder_paths()
+    override = _override_root()
+    if override:
+        root = os.path.join(override, AUDIO_ENCODERS_SUBDIR)
+        os.makedirs(root, exist_ok=True)
+        return root
+    if folder_paths is None:
+        return os.path.join(models_root(), AUDIO_ENCODERS_SUBDIR)
+    try:
+        registered = [path for path in folder_paths.get_folder_paths(AUDIO_ENCODERS_SUBDIR)]
+    except KeyError:
+        registered = []
+    for path in registered:
+        try:
+            if os.path.isdir(path):
+                return path
+        except OSError:
+            continue
+    if registered:
+        os.makedirs(registered[0], exist_ok=True)
+        return registered[0]
+    root = os.path.join(folder_paths.models_dir, AUDIO_ENCODERS_SUBDIR)
+    os.makedirs(root, exist_ok=True)
+    return root
+
+
+def comfy_roots() -> list:
+    """Every ComfyUI model folder worth sweeping, in the order to sweep it."""
+    roots: list = []
+    folder_paths = _folder_paths()
+    if folder_paths is None:
+        return roots
+    for name in SCAN_FOLDERS:
+        try:
+            registered = list(folder_paths.get_folder_paths(name))
+        except KeyError:
+            registered = []
+        for path in registered:
+            _add(roots, path)
+        try:
+            _add(roots, os.path.join(folder_paths.models_dir, name))
+        except Exception:
+            log.debug("[ace_music_flash.paths] no models_dir", exc_info=True)
+    return roots
+
+
+
+def checkout_sibling_root():
+    """Optional model collection next to this checkout."""
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))), "models")
+
+
+def search_roots():
+    """Bounded, local-only search for auxiliary models."""
+    roots = []
+    override = os.environ.get(ENV_ROOT)
+    if override:
+        refuse_network_path(override, ENV_ROOT, "Use a local folder.")
+        _add(roots, override)
+        if roots:
+            return roots
+    for folder in comfy_roots():
+        _add(roots, folder)
+    for cache in hf_cache_roots():
+        for snapshot in snapshot_dirs(cache):
+            _add(roots, snapshot)
+    _add(roots, checkout_sibling_root())
+    return roots
+
+
+def sheetsage_roots():
+    roots = []
+    local = search_roots()
+    for path in local:
+        _add(roots, os.path.join(path, AUDIO_ENCODERS_SUBDIR))
+        if os.path.basename(path) == AUDIO_ENCODERS_SUBDIR:
+            _add(roots, path)
+    if not os.environ.get(ENV_ROOT):
+        _add(roots, os.path.join(checkout_sibling_root(), "ComfyOrg-YuE2", AUDIO_ENCODERS_SUBDIR))
+    return list(dict.fromkeys(roots + local))
+
+
+def asr_roots():
+    roots = search_roots()
+    collections = list(roots)
+    fp = _folder_paths()
+    if fp and not os.environ.get(ENV_ROOT):
+        try:
+            custom = fp.get_folder_paths("custom_nodes")
+        except KeyError:
+            custom = []
+        for path in custom:
+            if is_network_path(path):
+                continue
+            pack = os.path.join(path, "YuE2-ComfyUI")
+            if os.path.isdir(pack):
+                _add(collections, os.path.join(os.path.dirname(os.path.realpath(pack)), "models"))
+    for parent in collections:
+        for folder in ("Qwen-ASR-collection", "whisper"):
+            _add(roots, os.path.join(parent, folder))
+    return roots

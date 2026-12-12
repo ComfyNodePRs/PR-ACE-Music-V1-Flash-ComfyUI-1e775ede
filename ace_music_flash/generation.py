@@ -7,7 +7,7 @@ import time
 from . import checkpoints
 from .backends.resolve import resolve
 from .constants import DEFAULTS, FIELDS
-from .planning import check_tokens, duration_limit, plan_data, validate
+from .planning import check_tokens, duration_limit, plan_data, score_plan, validate
 from .progress import NodeProgress, announce
 
 
@@ -64,31 +64,51 @@ class Session:
         limit, source = duration_limit(duration, lyrics, abc)
         check_tokens(self.clip, caption, lyrics, limit, abc, yaml)
         generated = force or (requested == "auto" and not abc.strip())
-        if generated:
-            stage(self.progress, "Writing plan and ABC score")
-            abc, yaml = self.ops.AceMusicFlashGenerateABC.execute(
-                self.clip, caption, lyrics, limit, seed, max_abc_tokens=opts["max_abc_tokens"],
+        cover = bool(abc.strip() and not yaml.strip() and re.search(r"(?m)^Q:", abc))
+        if generated or cover:
+            stage(self.progress, "Planning the cover" if cover else "Writing plan and ABC score")
+            proposed, yaml = self.ops.AceMusicFlashGenerateABC.execute(
+                self.clip, caption, lyrics, limit, seed, max_abc_tokens=1 if cover else opts["max_abc_tokens"],
                 plan_mode=mode(opts, yaml), loop_depth=opts["loop_depth"], **sampling(opts, "abc")).result
+            if generated:
+                abc = proposed
             if not abc.strip() or not yaml.strip():
                 raise ValueError("Empty score or plan. Increase max_abc_tokens or try another seed.")
             plan_data(yaml)
+            if cover:
+                yaml = score_plan(abc, yaml, caption, limit)
         return dict(format="ace-flash-plan/1", caption=caption, lyrics=lyrics, lm_seed=seed,
                     duration=limit, duration_source=source, score_abc=abc, plan_yaml=yaml or None,
                     model_name=self.name, backend=self.backend.name, revision=self.backend.revision,
                     score_source="generated" if generated else "provided" if abc else "none",
                     options=dict(opts))
 
+    def _separator(self):
+        if self.opts["vocals_only"]:
+            from .vocals_only import separator_weights
+
+            return separator_weights(self.opts, self.progress.node_id, self.progress)
+        return None
+
     def render(self, plan, score_abc="", plan_yaml=""):
         from comfyui_version import __version__
         from nodes import ConditioningZeroOut
 
         check_version(plan, "plan")
+        separator = self._separator()
         start = time.perf_counter()
         opts = self.opts
         cap, lyrics, limit = plan["caption"], plan["lyrics"], plan["duration"]
         seed = plan["lm_seed"]
         abc = score_abc if score_abc.strip() else plan["score_abc"]
         yaml = plan_yaml if plan_yaml.strip() else plan["plan_yaml"] or ""
+        shift = opts["transpose"]
+        if shift and abc:
+            from .transpose import move
+
+            abc = move(abc, shift).text
+        if abc and (shift or score_abc.strip() or plan["score_source"] == "edited"):
+            yaml = score_plan(abc, yaml, cap, limit)
         check_tokens(self.clip, cap, lyrics, limit, abc, yaml)
         meta = plan_data(yaml)
         tempo = re.search(r"(?m)^Q:\s*(?:1/4\s*=\s*)?(\d+)", abc)
@@ -117,10 +137,10 @@ class Session:
                     code_count=count, code_seconds=seconds, latent_shape=list(samples["samples"].shape),
                     render_seconds=round(time.perf_counter() - start, 3))
         data = dict(format="ace-flash-latents/1", samples=samples, info=info, decoder="flash-48k-v1")
-        audio, text = self.decode(data)
+        audio, text = self.decode(data, separator)
         return audio, data, text
 
-    def decode(self, data):
+    def decode(self, data, separator=None):
         import torch
         from comfy_extras.nodes_audio import VAEDecodeAudio
 
@@ -137,6 +157,12 @@ class Session:
             raise ValueError("Decoder returned silent or non-finite audio")
         info = dict(data["info"], sample_rate=48000, seconds=wave.shape[-1] / 48000,
                     decoder=data["decoder"], decoder_backend=self.backend.name)
+        info["vocals_only"] = self.opts["vocals_only"]
+        if self.opts["vocals_only"]:
+            from .vocals_only import voice_of
+
+            stage(self.progress, "Separating vocals")
+            audio = voice_of(audio, self.opts, self.progress.node_id, self.progress, separator)
         self.progress.finish("ACE Flash ready")
         return audio, json.dumps(info, ensure_ascii=False, indent=2)
 

@@ -72,6 +72,7 @@ def test_an_aiohttp_request_is_read_by_its_peer_and_headers():
 
 
 GUARDED = [
+    ("/ace-flash/midi/tracks", {"name": "unknown.mid"}),
     ("/ace-flash/writers/import", {"writers": []}),
     ("/ace-flash/writers/save", {"entry": {"name": "N", "repo": "o/n", "file": "n.gguf"}}),
     ("/ace-flash/writers/delete", {"name": "N"}),
@@ -99,6 +100,9 @@ def server(monkeypatch):
             return dict(answer or {"ok": True})
         return work
 
+    from ace_music_flash import load_midi
+
+    monkeypatch.setattr(load_midi, "summary", did("tracks"))
     monkeypatch.setattr(model_list, "save", did("save"))
     monkeypatch.setattr(model_list, "delete", did("delete"))
     monkeypatch.setattr(model_list, "restore", did("restore"))
@@ -144,7 +148,7 @@ def test_the_same_routes_answer_a_browser_on_this_machine(server):
         return [(await client.post(path, json=body)).status for path, body in GUARDED]
 
     assert run(calls) == [200] * len(GUARDED)
-    assert [what for what, _args, _kwargs in done] == ["save", "delete", "restore", "check", "open"]
+    assert [what for what, _args, _kwargs in done] == ["tracks", "save", "delete", "restore", "check", "open"]
 
 
 def test_the_lists_say_whether_the_browser_may_change_them(server):

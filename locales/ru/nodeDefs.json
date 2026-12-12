@@ -60,6 +60,21 @@
       },
       "scheduler": {
         "name": "Расписание"
+      },
+      "transpose": {
+        "name": "Транспонирование (полутоны)"
+      },
+      "vocals_only": {
+        "name": "Только вокал"
+      },
+      "device": {
+        "name": "Устройство для анализа и вокала"
+      },
+      "low_vram": {
+        "name": "Экономия видеопамяти при распознавании"
+      },
+      "keep_model_loaded": {
+        "name": "Оставить вспомогательные модели в памяти"
       }
     }
   },
@@ -147,6 +162,9 @@
     "inputs": {
       "latents": {
         "name": "Латенты"
+      },
+      "options": {
+        "name": "Настройки"
       }
     }
   },
@@ -188,6 +206,84 @@
       },
       "instrumental": {
         "name": "Инструментал"
+      }
+    }
+  },
+  "AceFlashLoadMidi": {
+    "display_name": "ACE Flash Загрузить MIDI",
+    "inputs": {
+      "midi": {
+        "name": "Файл MIDI"
+      },
+      "mode": {
+        "name": "Режим"
+      },
+      "vocal_track": {
+        "name": "Вокальная дорожка"
+      },
+      "instrument_track": {
+        "name": "Инструментальная дорожка"
+      },
+      "score_abc": {
+        "name": "Партитура ABC"
+      },
+      "lyrics": {
+        "name": "Текст песни"
+      },
+      "without_sections": {
+        "name": "Без секций"
+      }
+    }
+  },
+  "AceFlashTranscribe": {
+    "display_name": "ACE Flash Транскрипция",
+    "inputs": {
+      "audio": {
+        "name": "Запись"
+      },
+      "mode": {
+        "name": "Режим"
+      },
+      "lyrics_auto_recognition": {
+        "name": "Распознать текст"
+      },
+      "model": {
+        "name": "Модель для разбивки строк"
+      },
+      "seed": {
+        "name": "Зерно разметки"
+      },
+      "options": {
+        "name": "Настройки"
+      },
+      "score_abc": {
+        "name": "Партитура ABC"
+      },
+      "lyrics": {
+        "name": "Текст песни"
+      },
+      "listen": {
+        "name": "Длина окна"
+      },
+      "language": {
+        "name": "Языки песни"
+      },
+      "second_hearing": {
+        "name": "Перепроверить с Whisper"
+      },
+      "align_lyrics": {
+        "name": "Определить время строк"
+      }
+    }
+  },
+  "AceFlashVocalsOnly": {
+    "display_name": "ACE Flash Только вокал",
+    "inputs": {
+      "audio": {
+        "name": "Запись"
+      },
+      "options": {
+        "name": "Настройки"
       }
     }
   }

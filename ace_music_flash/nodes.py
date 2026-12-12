@@ -2,7 +2,10 @@
 
 import json
 
-from . import checkpoints, generation
+from . import checkpoints, edits, generation
+from .load_midi import LoadMidi
+from .transcribe import Transcribe
+from .vocals_only import VocalsOnly
 from .write_song import WriteSong
 from .constants import ADVANCED_CATEGORY, CATEGORY, DEFAULTS, FIELDS, MAX_SEED, STAGES
 from .progress import announce
@@ -31,7 +34,7 @@ def inputs(generate=False, batch=False):
 
 
 def plan_output(plan):
-    return {"ui": {"ace_flash_plan": [json.dumps(plan, ensure_ascii=False, indent=2)]},
+    return {"ui": {**edits.score_ui(plan), "ace_flash_plan": [json.dumps(plan, ensure_ascii=False, indent=2)]},
             "result": (plan, plan["score_abc"], plan["plan_yaml"] or "")}
 
 
@@ -61,7 +64,19 @@ class Options:
                 key = f"{stage}_{field}"
                 fields[key] = (kind, {"default": DEFAULTS[key], "min": low, "max": high,
                                       "step": step, "advanced": True})
-        return {"required": fields}
+        required, fields = fields, {}
+        fields["transpose"] = ("INT", {"default": 0, "min": -12, "max": 12,
+                                       "tooltip": "Shift both parts, key and chords by semitones at render time."})
+        from . import devices
+
+        fields["vocals_only"] = ("BOOLEAN", {"default": False, "tooltip":
+            "Separate vocals after decoding. The latents still contain the full mix."})
+        fields["device"] = (devices.choices(), {"default": "auto", "tooltip": "Device for Transcribe and vocal separation."})
+        fields["low_vram"] = ("BOOLEAN", {"default": False, "tooltip":
+            "Pack Qwen3-ASR layers and reduce peak memory during speech recognition and alignment."})
+        fields["keep_model_loaded"] = ("BOOLEAN", {"default": False, "tooltip":
+            "Keep auxiliary models between runs. Unload Models releases them."})
+        return {"required": required, "optional": fields}
 
     def build(self, **values):
         return ({**DEFAULTS, **values},)
@@ -92,12 +107,19 @@ class GenerateSong(CheckpointInput):
         return inputs(generate=True)
 
     def generate(self, caption, lyrics, duration, seed, score_abc="", options=None, plan_yaml="", unique_id=None):
-        if (options or {}).get("score_mode") == "provided" and not score_abc.strip():
+        mode = (options or {}).get("score_mode", "auto")
+        score_abc, edited, saved_plan = edits.resolve(score_abc, caption, lyrics, mode, unique_id)
+        if not plan_yaml.strip():
+            plan_yaml = saved_plan
+        if mode == "provided" and not score_abc.strip():
             raise ValueError("Connect or paste an ABC score in provided mode")
         run = generation.prepare(caption, lyrics, duration, plan_yaml, options, unique_id)
         plan = run.plan(caption, lyrics, duration, seed, score_abc, plan_yaml)
-        audio, _, info = run.render(plan)
-        return {"ui": {"ace_flash_plan": [info]}, "result": (audio, plan["score_abc"], info)}
+        if edited:
+            plan["score_source"] = "edited"
+        audio, data, info = run.render(plan)
+        ui = {} if edited else edits.score_ui(plan)
+        return {"ui": {**ui, "ace_flash_plan": [info]}, "result": (audio, data["info"]["score_abc"], info)}
 
 
 class Plan(CheckpointInput):
@@ -172,6 +194,8 @@ class RenderPlan(CheckpointInput):
         generation.check_version(plan, "plan")
         generation.plan_data(plan_yaml)
         opts = {**plan["options"], **(options or {})}
+        score_abc, _, _ = edits.resolve(score_abc, plan["caption"], plan["lyrics"],
+                                     plan["options"].get("score_mode", "auto"), unique_id, rendering=True)
         run = generation.Session(opts, unique_id, plan["model_name"])
         result = run.render(plan, score_abc, plan_yaml)
         return {"ui": {"ace_flash_plan": [result[2]]}, "result": result}
@@ -185,12 +209,15 @@ class DecodeLatents:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"latents": (LATENTS,)}, "hidden": HIDDEN}
+        return {"required": {"latents": (LATENTS,)}, "hidden": HIDDEN, "optional": {"options": (OPTIONS,)}}
 
-    def decode(self, latents, unique_id=None):
+    def decode(self, latents, unique_id=None, options=None):
         generation.check_version(latents, "latents")
         info = latents["info"]
         opts = dict(info["render_options"], backend=info["backend_used"])
+        for key in ("vocals_only", "device", "keep_model_loaded", "download"):
+            if key in (options or {}):
+                opts[key] = options[key]
         return generation.Session(opts, unique_id, info["model_name"]).decode(latents)
 
 
@@ -215,10 +242,11 @@ class GenerationInfo:
                 info["score_abc"], info["plan_yaml"] or "")
 
 
-NODES = (GenerateSong, Options, Plan, PlanBatch, SelectPlan, RenderPlan, DecodeLatents, GenerationInfo, WriteSong)
+NODES = (GenerateSong, Options, Plan, PlanBatch, SelectPlan, RenderPlan, DecodeLatents, GenerationInfo, WriteSong, LoadMidi,
+         Transcribe, VocalsOnly)
 NODE_CLASS_MAPPINGS = {"AceFlash" + cls.__name__: cls for cls in NODES}
 NODE_DISPLAY_NAME_MAPPINGS = dict(zip(NODE_CLASS_MAPPINGS, (
     "ACE Flash Generate Song", "ACE Flash Options", "ACE Flash Plan", "ACE Flash Plan Batch",
     "ACE Flash Select Plan", "ACE Flash Render Plan", "ACE Flash Decode Latents", "ACE Flash Generation Info",
-    "ACE Flash Write Song",
+    "ACE Flash Write Song", "ACE Flash Load MIDI", "ACE Flash Transcribe", "ACE Flash Vocals Only",
 )))

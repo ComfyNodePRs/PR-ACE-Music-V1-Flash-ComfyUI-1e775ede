@@ -1,0 +1,1702 @@
+import { app } from "../../scripts/app.js";
+import {
+    ask, buttonRow, confirmed, element, frame, graphChanged, installStyle, panelWidget,
+    setWidgetValue, showWidget, sourceOf, textMenu, warned, widgetNamed,
+} from "./aceflash_controls.js";
+import { History, editValue, splitMark } from "./aceflash_roll.js";
+import { EXAMPLES, GENRES } from "./aceflash_styles.js";
+import * as sheet from "./aceflash_sheet.js";
+
+const TRANSCRIBE = "AceFlashTranscribe";
+const LOAD_MIDI = "AceFlashLoadMidi";
+const NODES = ["AceFlashGenerateSong", "AceFlashPlan", "AceFlashPlanBatch", TRANSCRIBE, LOAD_MIDI];
+const LYRICS_UI = "aceflash_lyrics";
+const TRACK_UI = "aceflash_track";
+const STYLE = "caption";
+const LYRICS = "lyrics";
+const TOKEN_ROUTE = "/ace-flash/tokens";
+const TOKEN_DELAY = 250;
+const SUMMARY_H = 58;
+const SUMMARY_UI = "aceflash_song_summary";
+const FIELD_UI = "aceflash_lyrics_text";
+const FIELD_H = 110;
+const STYLE_BOX_H = 72;
+const TEXT_ROOM = 200;
+const TEXT_W = 400;
+const FIELD_SETTLE = 500;
+const TEXT_PROPERTY = "aceflash_text_on_node";
+const TEXT_KEY = "aceflash.editor.text";
+const FOLD_KEY = "aceflash.editor.styleFolded";
+
+const TEXT_LABEL = "Text on node";
+const TEXT_TOOLTIP =
+    "Type the caption and lyrics in boxes on the node itself, instead of the summary. " +
+    "Edit song\u2026 still opens the editor.";
+const LYRICS_TEXT_TOOLTIP =
+    "Type the lyrics in a box on the node itself, instead of the summary. " +
+    "Edit lyrics\u2026 still opens the editor.";
+
+const EDIT_LABEL = "Edit song\u2026";
+const EDIT_TOOLTIP =
+    "Open the song editor: build the caption from parts, and shape the lyrics " +
+    "section by section. Nothing changes on the node until you press Apply.";
+
+const LYRICS_LABEL = "Edit lyrics\u2026";
+const LYRICS_TOOLTIP =
+    "Open the lyrics editor on the lyrics this node gives: the section tags of the transcription, " +
+    "with the recognised words under them when 'lyrics_auto_recognition' is on. Nothing changes on " +
+    "the node until you press Apply.";
+const RESET_LYRICS_LABEL = "Reset lyrics";
+const RESET_LYRICS_TOOLTIP =
+    "Throw away the lyrics kept on this node. The next run outputs the node's own lyrics again: " +
+    "the section tags, or the recognised words.";
+const TAGS_NOTE =
+    "The tags are the sections the transcription found, in the order they are sung: one for each " +
+    "section with a voice in it. Write the words under each tag. The edit is kept for this recording.";
+const RECOGNISED_NOTE =
+    "These words were recognised from the recording and laid out under its sections. Recognition " +
+    "mishears some words, and a line can land in the section next door: read them through and fix " +
+    "what is wrong. The edit is kept for this recording.";
+const OTHER_RECORDING_NOTE =
+    "These lyrics were written for another recording, so the node outputs its own lyrics for this " +
+    "recording instead. Apply keeps them for this recording.";
+
+const SOURCE_TEXTS = {
+    [TRANSCRIBE]: {
+        lyricsTooltip: LYRICS_TOOLTIP,
+        resetTooltip: RESET_LYRICS_TOOLTIP,
+        tagsNote: TAGS_NOTE,
+        wordsNote: RECOGNISED_NOTE,
+        otherNote: OTHER_RECORDING_NOTE,
+        back: "Back to the transcription",
+        backTitle: "Throw away these lyrics and load what the last run gave: the section tags, "
+            + "or the recognised words.",
+        empty: "No lyrics and no section tags yet. Run the node once and the tags of the transcription "
+            + "appear here, or add a section and write the lyrics now.",
+        otherRow: "Written for another recording: this recording's own lyrics are sent on instead.",
+        wordsHeading: "Recognised lyrics",
+        wordsRow: "Heard in the recording: read them through in Edit lyrics\u2026",
+        tagsFound: " found in the transcription",
+        noTags: "Run once, and the tags of the transcription appear here.",
+    },
+    [LOAD_MIDI]: {
+        lyricsTooltip: "Open the lyrics editor on the lyrics this node gives: the karaoke words of the file under "
+            + "their section tags, or the tags alone. Nothing changes on the node until you press Apply.",
+        resetTooltip: "Throw away the lyrics kept on this node. The next run outputs the node's own lyrics again: "
+            + "the file's karaoke words, or the section tags.",
+        tagsNote: "The tags are the sections of the file: its markers, or one verse when it names none. Write the "
+            + "words under each tag, and add sections where the song has them. The edit is kept for this file.",
+        wordsNote: "These are the file's own karaoke words, in its lines and sections; a section sung twice is taken "
+            + "for the chorus. Check the tags and fix what the file got wrong. The edit is kept for this file.",
+        otherNote: "These lyrics were written for another file, so the node outputs its own lyrics for this file "
+            + "instead. Apply keeps them for this file.",
+        back: "Back to the file's lyrics",
+        backTitle: "Throw away these lyrics and load what the last run gave: the file's karaoke words, "
+            + "or the section tags.",
+        empty: "No lyrics and no section tags yet. Run the node once and the file's words or tags appear here, "
+            + "or add a section and write the lyrics now.",
+        otherRow: "Written for another file: this file's own lyrics are sent on instead.",
+        wordsHeading: "Karaoke lyrics",
+        wordsRow: "The file's own words: read them through in Edit lyrics\u2026",
+        tagsFound: " found in the file",
+        noTags: "Run once, and the tags of the file appear here.",
+    },
+};
+
+const CASE_NOTE =
+    "Click a letter to change its case. Lines indicate DiT token boundaries in the displayed lyrics. "
+    + "Capitalization can change tokenization. It does not specify stress.";
+
+const EXAMPLE_GROUPS = [["ACE Music Flash", "demo"]];
+const EXAMPLES_NOTE = "Choose a tested caption. Use the arrow to restore your previous caption.";
+const VOICES_NOTE = "Describe one or more voices. The model chooses how to distribute their parts.";
+
+const TAG_COLORS = {
+    "Intro": "#8C96A3",
+    "Verse": "#4E98C4",
+    "Pre-Chorus": "#9B7FD1",
+    "Chorus": "#D19A3F",
+    "Hook": "#D9774B",
+    "Bridge": "#4FA37A",
+    "Refrain": "#C98B5B",
+    "Outro": "#7C8FA6",
+    "Instrumental": "#5FA3A3",
+    "Interlude": "#5FA3A3",
+};
+const UNKNOWN_TAG = "#9A9A9A";
+
+function tagColor(tag) {
+    return TAG_COLORS[tag] || UNKNOWN_TAG;
+}
+
+function isTranscribe(node) {
+    return node?.type === TRANSCRIBE || node?.comfyClass === TRANSCRIBE;
+}
+
+function isLoadMidi(node) {
+    return node?.type === LOAD_MIDI || node?.comfyClass === LOAD_MIDI;
+}
+
+function sourceTexts(node) {
+    return isTranscribe(node) ? SOURCE_TEXTS[TRANSCRIBE] : isLoadMidi(node) ? SOURCE_TEXTS[LOAD_MIDI] : null;
+}
+
+const EDITOR_STYLE_ID = "aceflash-editor-style";
+const EDITOR_STYLE = `
+.aceflash-title { font-size: 15px; font-weight: 600; margin: 0; }
+.aceflash-sub { font-size: 11px; color: var(--descrip-text, #999); margin: 2px 0 12px; }
+.aceflash-scroll { flex: 1 1 auto; overflow: auto; padding-right: 6px; }
+.aceflash-card { border: 1px solid var(--border-color, #4e4e4e); border-radius: 8px;
+    padding: 12px 14px; margin-bottom: 14px; background: rgba(0, 0, 0, 0.12); }
+.aceflash-card h4 { margin: 0 0 10px; font-size: 12px; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--descrip-text, #999); display: flex;
+    align-items: center; gap: 10px; }
+.aceflash-card h4 .aceflash-grow { flex: 1 1 auto; }
+.aceflash-card.aceflash-folded h4 { margin-bottom: 0; }
+.aceflash-card h4 .aceflash-fold-line { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap;
+    text-overflow: ellipsis; cursor: pointer; text-transform: none; letter-spacing: 0;
+    font-weight: 400; font-size: 12px; color: var(--input-text, #ddd);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.aceflash-scroll.aceflash-textmode { display: flex; flex-direction: column; }
+.aceflash-scroll.aceflash-textmode > .aceflash-card { flex: 0 0 auto; }
+.aceflash-scroll.aceflash-textmode > .aceflash-lyrics-card { flex: 1 0 auto; min-height: 340px; margin-bottom: 0;
+    display: flex; flex-direction: column; }
+.aceflash-panel textarea.aceflash-text-all { flex: 1 1 auto; min-height: 0; resize: none; }
+.aceflash-grid { display: grid; grid-template-columns: 92px 1fr; gap: 8px 12px;
+    align-items: center; }
+.aceflash-label { font-size: 12px; color: var(--descrip-text, #999); }
+.aceflash-panel input[type="text"], .aceflash-panel select, .aceflash-panel textarea,
+.aceflash-panel input[type="number"] { box-sizing: border-box; font: inherit; font-size: 13px;
+    padding: 5px 8px; border-radius: 6px; color: var(--input-text, #ddd);
+    background: var(--comfy-input-bg, #2b2b2b);
+    border: 1px solid var(--border-color, #4e4e4e); }
+.aceflash-panel input[type="text"], .aceflash-panel select { width: 100%; }
+.aceflash-panel textarea { width: 100%; min-height: 320px; resize: vertical; line-height: 1.5;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.aceflash-panel button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px;
+    cursor: pointer; color: var(--input-text, #ddd); background: var(--comfy-input-bg, #2b2b2b);
+    border: 1px solid var(--border-color, #4e4e4e); }
+.aceflash-panel button:hover { background: var(--comfy-menu-bg, #353535);
+    border-color: #6a6a6a; }
+.aceflash-panel button.aceflash-go { background: #3B7DD8; border-color: #3B7DD8; color: #fff; }
+.aceflash-panel button[disabled] { opacity: 0.45; cursor: not-allowed; }
+.aceflash-panel button.aceflash-icon { padding: 2px 7px; min-width: 26px; }
+
+.aceflash-tempo { display: flex; align-items: center; gap: 10px; }
+.aceflash-tempo input[type="range"] { flex: 1 1 auto; accent-color: #3B7DD8; }
+.aceflash-tempo input[type="number"] { width: 70px; }
+.aceflash-tempo .aceflash-unit { font-size: 12px; color: var(--descrip-text, #999); }
+.aceflash-beat { width: 12px; height: 12px; border-radius: 50%; background: #3B7DD8;
+    flex: 0 0 auto; animation-name: aceflash-beat; animation-iteration-count: infinite;
+    animation-timing-function: ease-out; }
+.aceflash-tempo.aceflash-off .aceflash-beat { animation: none; opacity: 0.2; }
+.aceflash-tempo.aceflash-off input[type="range"], .aceflash-tempo.aceflash-off input[type="number"] {
+    opacity: 0.45; }
+@keyframes aceflash-beat {
+    0% { opacity: 1; transform: scale(1); }
+    25% { opacity: 0.3; transform: scale(0.72); }
+    100% { opacity: 0.3; transform: scale(0.72); } }
+@media (prefers-reduced-motion: reduce) { .aceflash-beat { animation: none; } }
+
+.aceflash-parts { display: flex; flex-direction: column; gap: 5px; }
+.aceflash-part { display: flex; gap: 5px; align-items: center; }
+.aceflash-part input[type="text"] { flex: 1 1 auto; }
+.aceflash-add { display: flex; gap: 6px; margin-top: 4px; }
+.aceflash-pick-row { display: flex; gap: 6px; }
+.aceflash-pick-row select { flex: 1 1 auto; min-width: 0; }
+.aceflash-pick .aceflash-hint { margin-top: 5px; }
+.aceflash-add input[type="text"] { flex: 1 1 auto; }
+.aceflash-line-out { font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 12px; }
+.aceflash-panel textarea.aceflash-line-out { min-height: 0; line-height: 1.45; resize: vertical; }
+.aceflash-hint { font-size: 11px; line-height: 1.5; color: var(--descrip-text, #999); }
+.aceflash-tokens { font-size: 11px; color: var(--descrip-text, #999); text-transform: none;
+    letter-spacing: 0; font-weight: 400; }
+.aceflash-tokens.aceflash-warn { color: #E0A45A; }
+
+.aceflash-block { border-left: 3px solid var(--aceflash-tag, #999); padding: 2px 0 6px 10px;
+    margin: 10px 0 4px; }
+.aceflash-block-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.aceflash-tag { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px;
+    font-weight: 600; padding: 2px 9px; border-radius: 999px; cursor: pointer;
+    user-select: text; color: #fff; background: var(--aceflash-tag, #999); }
+.aceflash-tag.aceflash-none { background: transparent; color: var(--descrip-text, #999);
+    border: 1px dashed var(--border-color, #4e4e4e); font-weight: 400; user-select: none; }
+.aceflash-block-head, .aceflash-row .aceflash-acts, .aceflash-count, .aceflash-gap-label, .aceflash-block-foot {
+    user-select: none; }
+.aceflash-tag:hover { filter: brightness(1.15); }
+.aceflash-block-count { font-size: 11px; color: var(--descrip-text, #999); }
+.aceflash-block-head .aceflash-grow { flex: 1 1 auto; }
+
+.aceflash-row { display: flex; align-items: center; gap: 8px; min-height: 28px;
+    border-radius: 5px; padding: 0 4px; }
+.aceflash-row:hover { background: rgba(255, 255, 255, 0.04); }
+.aceflash-row .aceflash-acts { visibility: hidden; display: flex; gap: 3px; }
+.aceflash-row:hover .aceflash-acts, .aceflash-row.aceflash-editing .aceflash-acts { visibility: visible; }
+.aceflash-letters { flex: 1 1 auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 15px; line-height: 24px; white-space: pre-wrap; word-break: break-word;
+    cursor: text; }
+.aceflash-row input.aceflash-line-edit { flex: 1 1 auto; font-size: 15px;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.aceflash-count { flex: 0 0 auto; width: 44px; text-align: right; font-size: 10px;
+    color: var(--descrip-text, #999); }
+.aceflash-ch { cursor: pointer; border-radius: 2px; padding: 1px 0; }
+.aceflash-ch.aceflash-alt { background: rgba(127, 178, 245, 0.10); }
+.aceflash-ch.aceflash-cut { box-shadow: inset 1.5px 0 0 rgba(127, 178, 245, 0.85); }
+.aceflash-ch.aceflash-cap { color: #F0B35A; font-weight: 700; }
+.aceflash-ch.aceflash-torn { text-decoration: underline dotted #E08A8A; }
+.aceflash-ch.aceflash-flat { cursor: text; }
+.aceflash-ch:not(.aceflash-flat):hover { background: rgba(59, 125, 216, 0.45); color: #fff; }
+.aceflash-gap { flex: 1 1 auto; border-top: 1px dashed var(--border-color, #4e4e4e);
+    margin: 0 6px; height: 0; }
+.aceflash-gap-label { font-size: 10px; color: var(--descrip-text, #999); }
+.aceflash-block-foot { display: flex; gap: 6px; margin: 4px 0 0 4px; }
+.aceflash-empty { padding: 20px 4px; text-align: center; font-size: 12px;
+    color: var(--descrip-text, #999); }
+
+.aceflash-foot { display: flex; gap: 8px; justify-content: flex-end; align-items: center;
+    margin-top: 12px; }
+.aceflash-foot button { font-size: 13px; padding: 6px 16px; }
+.aceflash-problem { flex: 1 1 auto; font-size: 11px; color: #E08A8A; }
+
+.aceflash-menu { position: fixed; z-index: 1400; min-width: 190px; padding: 4px;
+    background: var(--comfy-menu-bg, #353535); color: var(--input-text, #ddd);
+    border: 1px solid var(--border-color, #4e4e4e); border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); font-family: system-ui, sans-serif;
+    font-size: 12px; }
+.aceflash-menu-item { padding: 5px 10px; border-radius: 5px; cursor: pointer;
+    display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+.aceflash-menu-item:hover { background: #3B7DD8; color: #fff; }
+.aceflash-menu-item.aceflash-danger { color: #E08A8A; }
+.aceflash-menu-item.aceflash-danger:hover { background: #8A3B3B; color: #fff; }
+.aceflash-menu-item.aceflash-disabled { opacity: 0.4; pointer-events: none; }
+.aceflash-menu-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+.aceflash-menu-sep { height: 1px; margin: 4px 2px; background: var(--border-color, #4e4e4e); }
+
+.aceflash-summary { width: 100%; height: 100%; box-sizing: border-box; overflow: hidden;
+    display: flex; flex-direction: column;
+    padding: 5px 8px; border-radius: 6px; cursor: pointer;
+    font-family: system-ui, sans-serif; font-size: 11px; line-height: 16px;
+    color: var(--input-text, #ddd); background: var(--comfy-input-bg, #2b2b2b);
+    border: 1px solid var(--border-color, #4e4e4e); }
+.aceflash-summary:hover { border-color: #3B7DD8; }
+.aceflash-sum-row { flex: 0 0 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aceflash-sum-lyrics { flex: 1 1 auto; min-height: 0; overflow: hidden; margin-top: 6px;
+    padding-top: 5px; border-top: 1px solid var(--border-color, #4e4e4e);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px;
+    line-height: 15px; white-space: pre; color: var(--descrip-text, #999); }
+.aceflash-sum-lyrics .aceflash-sum-tag { display: inline-block; margin-top: 4px; }
+.aceflash-sum-key { font-weight: 600; }
+.aceflash-sum-dim { color: var(--descrip-text, #999); }
+.aceflash-sum-tag { font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-weight: 600; margin-right: 6px; }
+.aceflash-sum-warn { color: #E0A45A; }
+.aceflash-hint + .aceflash-hint { margin-top: 6px; }
+.aceflash-hint.aceflash-warn-hint { color: #E0A45A; }
+.aceflash-buttons button[hidden] { display: none !important; }
+.aceflash-buttons button.aceflash-toggle { order: 1; flex: 0 0 auto; display: inline-flex; align-items: center;
+    gap: 6px; }
+.aceflash-toggle .aceflash-check { flex: 0 0 auto; width: 9px; height: 9px; box-sizing: border-box;
+    border: 1px solid currentColor; border-radius: 2px; }
+.aceflash-toggle[aria-pressed="true"] .aceflash-check { background: #3B7DD8; border-color: #3B7DD8; }
+.aceflash-node-text { width: 100%; height: 100%; box-sizing: border-box; display: flex;
+    flex-direction: column; gap: 3px; font-family: system-ui, sans-serif; font-size: 11px;
+    line-height: 16px; color: var(--input-text, #ddd); }
+.aceflash-node-text textarea { flex: 1 1 auto; min-height: 0; width: 100%; }
+`;
+
+let MENU = null;
+
+function closeMenu() {
+    if (!MENU) return;
+    MENU.remove();
+    MENU = null;
+    document.removeEventListener("pointerdown", menuOutside, true);
+}
+
+function menuOutside(event) {
+    if (MENU && !MENU.contains(event.target)) closeMenu();
+}
+
+function openMenu(x, y, items) {
+    closeMenu();
+    const menu = element("div", "aceflash-menu");
+    for (const item of items) {
+        if (item === "-") {
+            menu.appendChild(element("div", "aceflash-menu-sep"));
+            continue;
+        }
+        const row = element("div", "aceflash-menu-item"
+            + (item.danger ? " aceflash-danger" : "") + (item.disabled ? " aceflash-disabled" : ""));
+        if (item.color) {
+            const dot = element("span", "aceflash-menu-dot");
+            dot.style.background = item.color;
+            row.appendChild(dot);
+        }
+        row.appendChild(element("span", "", item.label));
+        row.addEventListener("click", (event) => {
+            event.stopPropagation();
+            closeMenu();
+            item.onClick();
+        });
+        menu.appendChild(row);
+    }
+    document.body.appendChild(menu);
+    const box = menu.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(x, window.innerWidth - box.width - 4)) + "px";
+    menu.style.top = Math.max(4, Math.min(y, window.innerHeight - box.height - 4)) + "px";
+    MENU = menu;
+    setTimeout(() => document.addEventListener("pointerdown", menuOutside, true), 0);
+}
+
+function menuAt(button) {
+    const box = button.getBoundingClientRect();
+    return [box.left, box.bottom + 2];
+}
+
+function remembered(key) {
+    try {
+        return window.localStorage.getItem(key) === "1";
+    } catch (error) {
+        void error;
+        return false;
+    }
+}
+
+function remember(key, on) {
+    try {
+        window.localStorage.setItem(key, on ? "1" : "0");
+    } catch (error) {
+        void error;
+    }
+}
+
+function iconButton(text, title, onClick) {
+    const button = element("button", "aceflash-icon", text);
+    button.title = title;
+    button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        onClick(button);
+    });
+    return button;
+}
+
+class SongEditor {
+    constructor(node) {
+        this.node = node;
+        this.source = sourceTexts(node);
+        this.lyricsOnly = Boolean(this.source);
+        this.styleFree = !this.lyricsOnly && !sourceOf(node, STYLE);
+        this.lyricsFree = !sourceOf(node, LYRICS);
+
+        const kept = splitMark(widgetNamed(node, LYRICS)?.value ?? "");
+        this.keptWords = kept.words;
+        this.otherRecording = Boolean(this.lyricsOnly && kept.score && kept.words && node.__aceflashTrack
+            && kept.words !== node.__aceflashTrack);
+        this.styleStart = this.lyricsOnly ? "" : String(widgetNamed(node, STYLE)?.value ?? "");
+        this.lyricsStart = this.lyricsOnly ? kept.score || String(node.__aceflashLyrics ?? "")
+            : String(widgetNamed(node, LYRICS)?.value ?? "");
+        this.styleRaw = this.styleStart;
+        this.parts = sheet.parseStyle(this.styleRaw);
+        this.styleDirty = false;
+        this.styleBefore = null;
+        this.lyricsRaw = this.lyricsStart;
+        this.blocks = sheet.parseLyrics(this.lyricsRaw);
+        this.lyricsDirty = false;
+
+        this.asText = this.lyricsFree && remembered(TEXT_KEY);
+        this.styleFolded = !this.lyricsOnly && remembered(FOLD_KEY);
+        this.editing = null;
+        this.history = new History();
+        this.tokens = null;
+        this.sequence = 0;
+        this.pending = null;
+        this.closed = false;
+
+        installStyle(EDITOR_STYLE_ID, EDITOR_STYLE);
+        this.build();
+    }
+
+    styleText() {
+        return this.styleDirty ? sheet.formatStyle(this.parts) : this.styleRaw;
+    }
+
+    lyricsText() {
+        return this.lyricsDirty ? sheet.formatLyrics(this.blocks) : this.lyricsRaw;
+    }
+
+    snapshot() {
+        return { caption: this.styleText(), lyrics: this.lyricsText(), other: this.otherRecording };
+    }
+
+    remember() {
+        this.history.push(this.snapshot());
+        this.updateHistory();
+    }
+
+    updateHistory() {
+        this.undo.disabled = !this.history.canUndo;
+        this.redo.disabled = !this.history.canRedo;
+    }
+
+    restore(direction) {
+        if (this.editing) this.finishEdit(true);
+        const state = this.history[direction](this.snapshot());
+        if (!state) return;
+        this.styleRaw = state.caption;
+        this.lyricsRaw = state.lyrics;
+        this.parts = sheet.parseStyle(state.caption);
+        this.blocks = sheet.parseLyrics(state.lyrics);
+        this.styleDirty = this.lyricsDirty = false;
+        this.otherRecording = state.other;
+        this.renderStyle();
+        this.renderLyrics();
+        this.scheduleTokens(0);
+        this.updateHistory();
+    }
+
+    changed() {
+        return this.styleText() !== this.styleStart || this.lyricsText() !== this.lyricsStart;
+    }
+
+    build() {
+        const { panel, close, handle } = frame({
+            sticky: true,
+            size: this.lyricsOnly ? "lyrics" : "song",
+            onClose: () => {
+                this.closed = true;
+                clearTimeout(this.pending);
+                closeMenu();
+            },
+        });
+        this.close = close;
+        handle.onEscape = () => this.escape();
+
+        panel.appendChild(element("h3", "aceflash-title", (this.lyricsOnly ? "Lyrics \u2014 " : "Song \u2014 ")
+            + (this.node.title || "ACE Flash")));
+        panel.appendChild(element("p", "aceflash-sub", this.lyricsOnly
+            ? "The lyrics this node outputs. Nothing is written to it until Apply."
+            : "Caption and lyrics for this node. Nothing is written to it until Apply."));
+
+        const scroll = element("div", "aceflash-scroll");
+        panel.appendChild(scroll);
+        this.styleCard = element("div", "aceflash-card");
+        this.lyricsCard = element("div", "aceflash-card aceflash-lyrics-card");
+        if (this.lyricsOnly) scroll.append(this.lyricsCard);
+        else scroll.append(this.styleCard, this.lyricsCard);
+
+        const foot = element("div", "aceflash-foot");
+        this.problem = element("div", "aceflash-problem");
+        const cancel = element("button", "", "Cancel");
+        const apply = element("button", "aceflash-go", "Apply");
+        cancel.addEventListener("click", () => this.escape());
+        apply.addEventListener("click", () => this.apply());
+        this.undo = element("button", "", "Undo");
+        this.redo = element("button", "", "Redo");
+        this.undo.onclick = () => this.restore("undo");
+        this.redo.onclick = () => this.restore("redo");
+        this.updateHistory();
+        foot.append(this.problem, this.undo, this.redo, cancel, apply);
+        panel.focus({ preventScroll: true });
+        panel.addEventListener("keydown", event => {
+            if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return;
+            if (event.key === "Enter") {
+                event.preventDefault();
+                document.activeElement?.blur();
+                this.apply();
+                return;
+            }
+            if (event.target.matches("input, textarea:not(.aceflash-text-all)")) return;
+            if (!["KeyZ", "KeyY"].includes(event.code)) return;
+            event.preventDefault();
+            this.restore(event.shiftKey || event.code === "KeyY" ? "redo" : "undo");
+            if (!this.asText) panel.focus({ preventScroll: true });
+        });
+        panel.appendChild(foot);
+
+        panel.addEventListener("contextmenu", (event) => {
+            if (!textMenu(event)) event.preventDefault();
+        });
+        panel.addEventListener("copy", (event) => this.copyLyrics(event));
+
+        this.renderStyle();
+        this.renderLyrics();
+        this.scheduleTokens(0);
+    }
+
+    async escape() {
+        if (MENU) {
+            closeMenu();
+            return;
+        }
+        if (this.editing) {
+            this.finishEdit(false);
+            return;
+        }
+        if (this.changed() && !(await confirmed(
+            "The caption and the words in this window have been changed. Closing it now leaves "
+            + "the node as it was.", { title: "Close the song editor?", ok: "Close and lose them",
+                                       cancel: "Keep editing", danger: true }))) {
+            return;
+        }
+        this.close();
+    }
+
+    apply() {
+        if (this.editing) this.finishEdit(true);
+        if (this.lyricsOnly) {
+            if (this.lyricsFree && this.lyricsText() !== this.lyricsStart) {
+                setWidgetValue(this.node, LYRICS, editValue(this.lyricsText(), this.node.__aceflashLyrics,
+                    this.node.__aceflashTrack || this.keptWords));
+            }
+            paintSummary(this.node);
+            this.close();
+            return;
+        }
+        if (this.styleFree) setWidgetValue(this.node, STYLE, this.styleText());
+        if (this.lyricsFree) setWidgetValue(this.node, LYRICS, this.lyricsText());
+        paintSummary(this.node);
+        this.close();
+    }
+
+    styleChanged(parts) {
+        this.remember();
+        this.parts = parts;
+        this.styleDirty = true;
+        this.renderStyle();
+        this.scheduleTokens();
+    }
+
+    foldStyle(folded) {
+        this.styleFolded = folded;
+        remember(FOLD_KEY, folded);
+        this.renderStyle();
+    }
+
+    renderStyle() {
+        const card = this.styleCard;
+        card.replaceChildren();
+        card.classList.toggle("aceflash-folded", this.styleFolded);
+        const title = element("h4");
+        title.append(
+            iconButton(this.styleFolded ? "\u25B8" : "\u25BE",
+                this.styleFolded ? "Show the style's parts" : "Fold the caption into one line, for more room for the lyrics",
+                () => this.foldStyle(!this.styleFolded)),
+            element("span", "", "Caption"));
+        card.appendChild(title);
+
+        if (this.styleFolded) {
+            const wired = !this.styleFree;
+            const shown = element("span", "aceflash-fold-line", wired
+                ? "from '" + (sourceOf(this.node, STYLE)?.title || "another node") + "'"
+                : this.styleText() || "(no style)");
+            shown.title = wired ? "" : this.styleText();
+            shown.addEventListener("click", () => this.foldStyle(false));
+            title.appendChild(shown);
+            return;
+        }
+
+        if (!this.styleFree) {
+            card.appendChild(element("div", "aceflash-hint",
+                "The style comes in through a wire from '" + (sourceOf(this.node, STYLE)?.title || "another node")
+                + "', so it is written there, not here."));
+            return;
+        }
+
+        const grid = element("div", "aceflash-grid");
+        card.appendChild(grid);
+
+        grid.appendChild(element("div", "aceflash-label", "Language"));
+        const language = document.createElement("select");
+        const named = sheet.languageOf(this.parts);
+        for (const name of ["", ...sheet.LANGUAGES]) {
+            const option = document.createElement("option");
+            option.value = name;
+            option.textContent = name || "(not named)";
+            option.selected = name === named;
+            language.appendChild(option);
+        }
+        language.title = "The language the song is sung in. The writer names it first, and so does this.";
+        language.addEventListener("change", () => this.styleChanged(sheet.setLanguage(this.parts, language.value)));
+        grid.appendChild(language);
+
+        grid.appendChild(element("div", "aceflash-label", "Tempo"));
+        grid.appendChild(this.tempoControl());
+
+        grid.appendChild(element("div", "aceflash-label", "Voices"));
+        grid.appendChild(this.voicesControl());
+        grid.appendChild(datalist("aceflash-voices", sheet.VOICES));
+
+        grid.appendChild(element("div", "aceflash-label", "Sound"));
+        grid.appendChild(this.partsControl());
+
+        grid.appendChild(element("div", "aceflash-label", "Examples"));
+        grid.appendChild(this.examplesControl());
+
+        grid.appendChild(element("div", "aceflash-label", "Caption text"));
+        const line = document.createElement("textarea");
+        line.className = "aceflash-line-out";
+        line.rows = 4;
+        line.spellcheck = false;
+        line.value = this.styleText();
+        line.title = "What the model reads, as one line. Edit it here directly when that is "
+            + "quicker; drag the corner for more room.";
+        line.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                line.blur();
+            }
+        });
+        line.addEventListener("change", () => {
+            line.value = sheet.oneLine(line.value);
+            this.remember();
+            this.styleRaw = line.value;
+            this.parts = sheet.parseStyle(line.value);
+            this.styleDirty = false;
+            this.renderStyle();
+            this.scheduleTokens();
+        });
+        grid.appendChild(line);
+    }
+
+    tempoControl() {
+        const bpm = sheet.bpmOf(this.parts);
+        const on = bpm !== null;
+        const shown = on ? bpm : sheet.BPM_DEFAULT;
+
+        const row = element("div", "aceflash-tempo" + (on ? "" : " aceflash-off"));
+        const toggle = document.createElement("input");
+        toggle.type = "checkbox";
+        toggle.checked = on;
+        toggle.title = on ? "Leave the tempo out and let ACE Flash pick one" : "Name a tempo in the caption";
+
+        const beat = element("span", "aceflash-beat");
+        beat.title = "Blinks at the chosen tempo";
+        const slider = document.createElement("input");
+        slider.type = "range";
+        slider.min = sheet.BPM_MIN;
+        slider.max = sheet.BPM_MAX;
+        slider.value = shown;
+        const number = document.createElement("input");
+        number.type = "number";
+        number.min = sheet.BPM_MIN;
+        number.max = sheet.BPM_MAX;
+        number.value = shown;
+
+        const pace = (value) => {
+            beat.style.animationDuration = (60 / Number(value)).toFixed(3) + "s";
+        };
+        pace(shown);
+
+        slider.addEventListener("input", () => {
+            number.value = slider.value;
+            pace(slider.value);
+        });
+        slider.addEventListener("change", () => this.styleChanged(sheet.setBpm(this.parts, slider.value)));
+        number.addEventListener("change", () => this.styleChanged(sheet.setBpm(this.parts, number.value)));
+        toggle.addEventListener("change", () =>
+            this.styleChanged(sheet.setBpm(this.parts, toggle.checked ? slider.value : null)));
+        slider.disabled = !on;
+        number.disabled = !on;
+
+        row.append(toggle, beat, slider, number, element("span", "aceflash-unit", "BPM"));
+        return row;
+    }
+
+    voicesControl() {
+        const holder = element("div", "aceflash-parts");
+        const voices = sheet.voicesOf(this.parts);
+        const shown = voices.length ? [...voices] : [""];
+        if (this.pendingVoice && voices.length) shown.push("");
+
+        shown.forEach((voice, index) => {
+            const row = element("div", "aceflash-part");
+            const text = document.createElement("input");
+            text.type = "text";
+            text.value = voice;
+            text.placeholder = index ? "female melodic vocals" : "expressive female voice";
+            text.setAttribute("list", "aceflash-voices");
+            text.addEventListener("change", () => {
+                const next = [...shown];
+                next[index] = text.value;
+                this.pendingVoice = false;
+                this.styleChanged(sheet.setVoices(this.parts, next));
+            });
+            row.appendChild(text);
+            if (voice || shown.length > 1) {
+                row.appendChild(iconButton("\u2715", "Remove this voice", () => {
+                    this.pendingVoice = false;
+                    this.styleChanged(sheet.setVoices(this.parts, shown.filter((_, at) => at !== index)));
+                }));
+            }
+            holder.appendChild(row);
+            if (this.pendingVoice && !voice && index === shown.length - 1) {
+                setTimeout(() => text.focus(), 0);
+            }
+        });
+
+        const more = element("button", "", "+ Voice");
+        more.title = "Name another voice: a rapper and a singer, a duet, a choir behind the lead";
+        more.disabled = !voices.length || this.pendingVoice;
+        more.addEventListener("click", () => {
+            this.pendingVoice = true;
+            this.renderStyle();
+        });
+        const foot = element("div", "aceflash-add");
+        foot.appendChild(more);
+        holder.appendChild(foot);
+
+        if (voices.length > 1) {
+            holder.appendChild(element("div", "aceflash-hint", VOICES_NOTE));
+        }
+        return holder;
+    }
+
+    examplesControl() {
+        const holder = element("div", "aceflash-pick");
+        const row = element("div", "aceflash-pick-row");
+        const pick = document.createElement("select");
+        const first = document.createElement("option");
+        first.value = "";
+        first.textContent = "Choose a caption\u2026";
+        pick.appendChild(first);
+        for (const [label, from] of EXAMPLE_GROUPS) {
+            const group = document.createElement("optgroup");
+            group.label = label;
+            EXAMPLES.forEach((example, index) => {
+                if (example.from !== from) return;
+                const option = document.createElement("option");
+                option.value = String(index);
+                option.textContent = example.language
+                    ? example.name + " \u00b7 " + example.language : example.name;
+                group.appendChild(option);
+            });
+            pick.appendChild(group);
+        }
+        pick.title = "Fill the caption with an ACE Flash example";
+        pick.addEventListener("change", () => {
+            const example = EXAMPLES[Number(pick.value)];
+            if (!example) return;
+            this.styleBefore = this.styleText();
+            this.styleChanged(sheet.parseStyle(example.style));
+        });
+        row.appendChild(pick);
+        if (this.styleBefore !== null) {
+            row.appendChild(iconButton("\u21A9", "Put back the line the example replaced", () => {
+                const back = this.styleBefore;
+                this.styleBefore = null;
+                this.styleChanged(sheet.parseStyle(back));
+            }));
+        }
+        holder.appendChild(row);
+        holder.appendChild(element("div", "aceflash-hint", EXAMPLES_NOTE));
+        return holder;
+    }
+
+    partsControl() {
+        const holder = element("div", "aceflash-parts");
+        this.parts.forEach((part, index) => {
+            if (part.kind !== "other") return;
+            const row = element("div", "aceflash-part");
+            const text = document.createElement("input");
+            text.type = "text";
+            text.value = part.text;
+            text.addEventListener("change", () => this.styleChanged(sheet.editPart(this.parts, index, text.value)));
+            row.append(
+                text,
+                iconButton("\u2191", "Earlier in the line", () => this.styleChanged(sheet.movePart(this.parts, index, -1))),
+                iconButton("\u2193", "Later in the line", () => this.styleChanged(sheet.movePart(this.parts, index, 1))),
+                iconButton("\u2715", "Remove", () => this.styleChanged(sheet.removePart(this.parts, index))),
+            );
+            holder.appendChild(row);
+        });
+
+        const add = element("div", "aceflash-add");
+        const input = document.createElement("input");
+        input.type = "text";
+        input.placeholder = "city pop, tenor saxophone, no guitars\u2026";
+        input.setAttribute("list", "aceflash-sounds");
+        const commit = () => {
+            if (!input.value.trim()) return;
+            this.styleChanged(sheet.addPart(this.parts, input.value));
+            this.styleCard.querySelector(".aceflash-add input")?.focus();
+        };
+        input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") commit();
+        });
+        const button = element("button", "", "Add");
+        button.addEventListener("click", commit);
+        add.append(input, button, datalist("aceflash-sounds", [...sheet.SUGGESTIONS, ...GENRES]));
+        holder.appendChild(add);
+        return holder;
+    }
+
+    lyricsChanged(blocks, keep) {
+        this.remember();
+        this.blocks = blocks;
+        this.lyricsDirty = true;
+        this.renderLyrics(keep);
+        this.scheduleTokens();
+    }
+
+    scheduleTokens(delay = TOKEN_DELAY) {
+        clearTimeout(this.pending);
+        this.pending = setTimeout(() => this.fetchTokens(), delay);
+    }
+
+    async fetchTokens() {
+        if (!this.lyricsFree) return;
+        const sequence = ++this.sequence;
+        const lyrics = sheet.formatLyrics(this.blocks);
+        let found;
+        if (!lyrics.trim()) {
+            found = { available: false, problem: "" };
+        } else {
+            try {
+                const options = sourceOf(this.node, "options");
+                const checkpoint = widgetNamed(options, "checkpoint")?.value || "auto";
+                const { ok, status, payload } = await ask(TOKEN_ROUTE, { style: this.styleText(), lyrics, checkpoint });
+                found = ok ? payload : { available: false, problem: payload.error || "The token route answered " + status + "." };
+            } catch (error) {
+                found = {
+                    available: false,
+                    problem: "Token cuts are unavailable until ComfyUI is restarted after installing or updating the pack.",
+                };
+            }
+        }
+        if (this.closed || sequence !== this.sequence) return;
+        this.tokens = found;
+        if (this.asText) {
+            if (this.status) this.paintStatus(this.status);
+            return;
+        }
+        if (this.editing) this.stale = true;
+        else this.renderLyrics();
+    }
+
+    lineTokens(start, length) {
+        const t = this.tokens;
+        if (!t || !t.available) return null;
+        const inside = (at) => at > start && at < start + length;
+        return {
+            cuts: new Set(t.cuts.filter(inside).map((at) => at - start)),
+            torn: new Set(t.torn.filter((at) => at >= start && at < start + length).map((at) => at - start)),
+        };
+    }
+
+    renderLyrics(keep) {
+        const card = this.lyricsCard;
+        const scroller = card.parentElement;
+        const top = scroller?.scrollTop ?? 0;
+        card.replaceChildren();
+        scroller?.classList.toggle("aceflash-textmode", this.asText && this.lyricsFree);
+        this.stale = false;
+
+        const title = element("h4");
+        title.append(element("span", "", "Lyrics"));
+        const status = element("span", "aceflash-tokens");
+        this.status = status;
+        title.append(status, element("span", "aceflash-grow"));
+        card.appendChild(title);
+
+        if (!this.lyricsFree) {
+            card.appendChild(element("div", "aceflash-hint",
+                "The lyrics come in through a wire from '" + (sourceOf(this.node, LYRICS)?.title || "another node")
+                + "', so they are written there, not here."));
+            return;
+        }
+
+        const addSection = element("button", "", "+ Section");
+        addSection.title = "Add a section at the end";
+        addSection.addEventListener("click", (event) => {
+            event.stopPropagation();
+            const [x, y] = menuAt(addSection);
+            openMenu(x, y, sheet.TAGS.map((tag) => ({
+                label: "[" + tag + "]",
+                color: tagColor(tag),
+                onClick: () => this.lyricsChanged(sheet.addBlock(this.blocks, this.blocks.length - 1, tag),
+                    { b: this.blocks.length, l: 0 }),
+            })));
+        });
+        const textMode = element("button", "", this.asText ? "Back to sections" : "Edit as text");
+        textMode.title = "Switch between the section view and the plain text the model reads";
+        textMode.addEventListener("click", () => this.toggleText());
+        title.append(addSection, textMode);
+        if (this.lyricsOnly) {
+            const back = element("button", "", this.source.back);
+            back.title = this.source.backTitle;
+            back.disabled = !this.node.__aceflashLyrics;
+            back.addEventListener("click", () => this.backToTags());
+            title.append(back);
+        }
+
+        if (this.asText) {
+            const area = document.createElement("textarea");
+            area.className = "aceflash-text-all";
+            area.value = this.lyricsText();
+            area.spellcheck = false;
+            area.addEventListener("input", () => {
+                this.remember();
+                this.lyricsRaw = area.value;
+                this.blocks = sheet.parseLyrics(area.value);
+                this.lyricsDirty = false;
+                this.scheduleTokens();
+            });
+            this.textArea = area;
+            card.appendChild(area);
+            this.paintStatus(status);
+            area.setSelectionRange(0, 0);
+            area.focus({ preventScroll: true });
+            area.scrollTop = 0;
+            return;
+        }
+
+        if (this.otherRecording) card.appendChild(element("div", "aceflash-hint aceflash-warn-hint", this.source.otherNote));
+        if (this.lyricsOnly) {
+            card.appendChild(element("div", "aceflash-hint", hasSungLines(this.node.__aceflashLyrics)
+                ? this.source.wordsNote : this.source.tagsNote));
+        }
+        card.appendChild(element("div", "aceflash-hint", CASE_NOTE));
+        this.paintStatus(status);
+
+        if (!this.blocks.length) {
+            card.appendChild(element("div", "aceflash-empty", this.lyricsOnly
+                ? this.source.empty
+                : "No lyrics: the song will be instrumental. Add a section to write some."));
+        }
+
+        const lay = sheet.layout(this.blocks);
+        const starts = new Map(lay.lines.map((entry) => [entry.block + ":" + entry.line, entry.start]));
+        this.blocks.forEach((block, b) => {
+            card.appendChild(this.blockView(block, b, starts, keep));
+        });
+        if (scroller) scroller.scrollTop = top;
+    }
+
+    paintStatus(status) {
+        const t = this.tokens;
+        status.classList.remove("aceflash-warn");
+        if (!t) {
+            status.textContent = "reading the tokenizer\u2026";
+        } else if (t.available) {
+            status.textContent = t.tokens + " DiT / " + t.lm_tokens + " LM tokens (lyrics only)";
+        } else if (t.problem) {
+            status.textContent = t.problem;
+            status.classList.add("aceflash-warn");
+        } else {
+            status.textContent = "";
+        }
+    }
+
+    blockView(block, b, starts, keep) {
+        const view = element("div", "aceflash-block");
+        view.style.setProperty("--aceflash-tag", tagColor(block.tag));
+
+        const head = element("div", "aceflash-block-head");
+        const chip = element("span", "aceflash-tag" + (block.tag === null ? " aceflash-none" : ""),
+            block.tag === null ? "no section" : sheet.header(block));
+        chip.title = block.tag === null
+            ? "Lines before the first section header. Click to give them one."
+            : "Click for the next section type; right-click for all of them";
+        chip.addEventListener("click", (event) => {
+            event.stopPropagation();
+            this.lyricsChanged(sheet.setTag(this.blocks, b, sheet.cycleTag(block.tag)));
+        });
+        chip.addEventListener("contextmenu", (event) => {
+            if (textMenu(event)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            this.tagMenu(event.clientX, event.clientY, b);
+        });
+        const sung = block.lines.filter(Boolean).length;
+        head.append(chip, element("span", "aceflash-block-count", sung + (sung === 1 ? " line" : " lines")),
+            element("span", "aceflash-grow"));
+        head.append(
+            iconButton("\u2191", "Move this section up", () => this.lyricsChanged(sheet.moveBlock(this.blocks, b, -1))),
+            iconButton("\u2193", "Move this section down", () => this.lyricsChanged(sheet.moveBlock(this.blocks, b, 1))),
+            iconButton("\u22EF", "More", (button) => {
+                const [x, y] = menuAt(button);
+                this.blockMenu(x, y, b);
+            }),
+            iconButton("\u2715", "Delete this section", () => this.lyricsChanged(sheet.removeBlock(this.blocks, b))),
+        );
+        view.appendChild(head);
+
+        block.lines.forEach((line, l) => {
+            view.appendChild(this.lineView(line, b, l, starts.get(b + ":" + l), keep));
+        });
+
+        const foot = element("div", "aceflash-block-foot");
+        const addLine = element("button", "", "+ Line");
+        addLine.addEventListener("click", () => this.startNewLine(b, block.lines.length));
+        foot.appendChild(addLine);
+        view.appendChild(foot);
+        return view;
+    }
+
+    lineView(line, b, l, start, keep) {
+        const row = element("div", "aceflash-row");
+        row.addEventListener("contextmenu", (event) => {
+            if (textMenu(event)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            this.lineMenu(event.clientX, event.clientY, b, l);
+        });
+
+        const isEditing = this.editing && this.editing.b === b && this.editing.l === l;
+        if (isEditing) {
+            row.classList.add("aceflash-editing");
+            row.appendChild(this.editInput(line));
+        } else if (!line) {
+            row.append(element("span", "aceflash-gap-label", "break"), element("span", "aceflash-gap"));
+            row.title = "A break between stanzas. Double-click to write a line here instead.";
+            row.addEventListener("dblclick", () => this.startEdit(b, l));
+        } else {
+            row.appendChild(this.letters(line, b, l, start));
+        }
+
+        const count = element("span", "aceflash-count");
+        const chars = sheet.points(line);
+        const cuts = line && start !== undefined ? this.lineTokens(start, chars.length) : null;
+        if (cuts) count.textContent = cuts.cuts.size + 1 + " tok";
+        row.appendChild(count);
+
+        const acts = element("div", "aceflash-acts");
+        acts.append(
+            iconButton("\u270E", "Edit this line (or double-click it)", () => this.startEdit(b, l)),
+            iconButton("+", "Add a line below", () => this.startNewLine(b, l + 1)),
+            iconButton("\u22EF", "More", (button) => {
+                const [x, y] = menuAt(button);
+                this.lineMenu(x, y, b, l);
+            }),
+            iconButton("\u2715", line ? "Delete this line" : "Delete this break",
+                () => this.lyricsChanged(sheet.removeLine(this.blocks, b, l))),
+        );
+        row.appendChild(acts);
+
+        if (keep && keep.b === b && keep.l === l) {
+            setTimeout(() => row.scrollIntoView({ block: "nearest" }), 0);
+        }
+        return row;
+    }
+
+    letters(line, b, l, start) {
+        const holder = element("span", "aceflash-letters");
+        holder.title = "Click a letter to flip its case. Double-click the line to edit it.";
+        const chars = sheet.points(line);
+        const tokens = start === undefined ? null : this.lineTokens(start, chars.length);
+        let alternate = false;
+        chars.forEach((char, index) => {
+            if (tokens && tokens.cuts.has(index)) alternate = !alternate;
+            const span = element("span", "aceflash-ch", char);
+            const cased = char.toUpperCase() !== char.toLowerCase();
+            if (!cased) span.classList.add("aceflash-flat");
+            if (alternate) span.classList.add("aceflash-alt");
+            if (tokens && tokens.cuts.has(index)) span.classList.add("aceflash-cut");
+            if (tokens && tokens.torn.has(index)) {
+                span.classList.add("aceflash-torn");
+                span.title = "A token boundary runs through this character";
+            }
+            if (sheet.isInnerCapital(line, index)) span.classList.add("aceflash-cap");
+            if (cased) {
+                span.addEventListener("click", (event) => {
+                    event.stopPropagation();
+                    const current = this.blocks[b]?.lines[l] ?? line;
+                    if (event.detail === 2) {
+                        this.blocks = sheet.setLine(this.blocks, b, l, sheet.toggleCase(current, index));
+                        this.startEdit(b, l);
+                        return;
+                    }
+                    if (event.detail > 2) return;
+                    this.lyricsChanged(sheet.setLine(this.blocks, b, l, sheet.toggleCase(current, index)));
+                });
+            }
+            holder.appendChild(span);
+        });
+        holder.addEventListener("dblclick", (event) => {
+            event.preventDefault();
+            this.startEdit(b, l);
+        });
+        return holder;
+    }
+
+    editInput(line) {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "aceflash-line-edit";
+        input.value = line;
+        input.placeholder = "Type the line; Enter for the next one, Escape to cancel";
+        input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                this.finishEdit(true, true);
+            } else if (event.key === "Backspace" && !input.value && this.editing) {
+                event.preventDefault();
+                const { b, l } = this.editing;
+                this.editing = null;
+                const blocks = sheet.removeLine(this.blocks, b, l);
+                if (l > 0) this.editing = { b, l: l - 1, fresh: false };
+                this.lyricsChanged(blocks, { b, l: Math.max(0, l - 1) });
+            }
+        });
+        input.addEventListener("blur", () => {
+            setTimeout(() => {
+                if (this.editing && this.editing.input === input) this.finishEdit(true);
+            }, 0);
+        });
+        setTimeout(() => {
+            input.focus();
+            input.setSelectionRange(input.value.length, input.value.length);
+        }, 0);
+        if (this.editing) this.editing.input = input;
+        return input;
+    }
+
+    startEdit(b, l) {
+        if (this.editing) this.finishEdit(true);
+        if (!this.blocks[b] || l >= this.blocks[b].lines.length) return;
+        this.editing = { b, l, fresh: false };
+        this.renderLyrics({ b, l });
+    }
+
+    startNewLine(b, l) {
+        if (this.editing) this.finishEdit(true);
+        if (!this.blocks[b]) return;
+        this.editing = { b, l, fresh: true };
+        this.lyricsChanged(sheet.insertLine(this.blocks, b, l, ""), { b, l });
+    }
+
+    finishEdit(save, next = false) {
+        const editing = this.editing;
+        if (!editing) return;
+        this.editing = null;
+        const typed = editing.input ? editing.input.value : this.blocks[editing.b].lines[editing.l];
+        let blocks = this.blocks;
+        const empty = !typed.trim();
+        if (editing.fresh && (empty || !save)) {
+            blocks = sheet.removeLine(blocks, editing.b, editing.l);
+            this.lyricsChanged(blocks);
+            return;
+        }
+        if (save) blocks = sheet.setLine(blocks, editing.b, editing.l, typed);
+        if (next) {
+            this.editing = { b: editing.b, l: editing.l + 1, fresh: true };
+            blocks = sheet.insertLine(blocks, editing.b, editing.l + 1, "");
+        }
+        if (save || next) this.lyricsChanged(blocks, { b: editing.b, l: editing.l + (next ? 1 : 0) });
+        else this.renderLyrics();
+    }
+
+    async backToTags() {
+        const tags = String(this.node.__aceflashLyrics || "");
+        if (!tags) return;
+        if (this.editing) this.finishEdit(true);
+        if (this.lyricsText().trim() !== tags.trim()
+            && !(await confirmed("The words in this window have been changed since the last run.",
+                { title: "Load the last run's words?", ok: "Load them", cancel: "Keep these",
+                  danger: true }))) return;
+        this.remember();
+        this.lyricsRaw = tags;
+        this.blocks = sheet.parseLyrics(tags);
+        this.lyricsDirty = false;
+        this.otherRecording = false;
+        this.renderLyrics();
+        this.scheduleTokens(0);
+    }
+
+    toggleText() {
+        if (this.editing) this.finishEdit(true);
+        if (this.asText) {
+            const value = this.textArea ? this.textArea.value : this.lyricsText();
+            if (value !== this.lyricsText()) {
+                this.lyricsRaw = value;
+                this.blocks = sheet.parseLyrics(value);
+                this.lyricsDirty = false;
+            }
+            this.asText = false;
+            this.textArea = null;
+            remember(TEXT_KEY, false);
+            this.renderLyrics();
+            this.scheduleTokens(0);
+            return;
+        }
+        this.asText = true;
+        remember(TEXT_KEY, true);
+        this.renderLyrics();
+    }
+
+    copyLyrics(event) {
+        const picked = window.getSelection();
+        if (this.asText || !picked || picked.isCollapsed || !picked.rangeCount) return;
+        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+        const range = picked.getRangeAt(0);
+        if (!this.lyricsCard.contains(range.commonAncestorContainer)) return;
+        const whole = (node) => Boolean(node) && range.comparePoint(node, 0) === 0
+            && range.comparePoint(node, node.nodeType === Node.TEXT_NODE ? node.length : node.childNodes.length) === 0;
+        const picks = [...this.lyricsCard.querySelectorAll(".aceflash-block")].map((view) => {
+            const lines = {};
+            view.querySelectorAll(".aceflash-row").forEach((row, l) => {
+                const letters = [...row.querySelectorAll(".aceflash-ch")].map((span) => whole(span.firstChild));
+                const first = letters.indexOf(true);
+                if (first >= 0) lines[l] = [first, letters.lastIndexOf(true) + 1];
+                else if (!letters.length && whole(row)) lines[l] = [0, Infinity];
+            });
+            return { header: whole(view.querySelector(".aceflash-tag")?.firstChild), lines };
+        });
+        const text = sheet.excerpt(this.blocks, picks);
+        if (!text) return;
+        event.clipboardData.setData("text/plain", text);
+        event.preventDefault();
+    }
+
+    tagMenu(x, y, b) {
+        const current = this.blocks[b]?.tag;
+        openMenu(x, y, sheet.TAGS.map((tag) => ({
+            label: "[" + tag + "]" + (tag === current ? "  \u2713" : ""),
+            color: tagColor(tag),
+            onClick: () => this.lyricsChanged(sheet.setTag(this.blocks, b, tag)),
+        })));
+    }
+
+    blockMenu(x, y, b) {
+        openMenu(x, y, [
+            { label: "Change section type\u2026", onClick: () => this.tagMenu(x, y, b) },
+            { label: "Add a section after", onClick: () => this.addAfterMenu(x, y, b) },
+            { label: "Duplicate section", onClick: () => this.lyricsChanged(sheet.duplicateBlock(this.blocks, b), { b: b + 1, l: 0 }) },
+            "-",
+            { label: "Move up", disabled: b === 0, onClick: () => this.lyricsChanged(sheet.moveBlock(this.blocks, b, -1)) },
+            { label: "Move down", disabled: b === this.blocks.length - 1, onClick: () => this.lyricsChanged(sheet.moveBlock(this.blocks, b, 1)) },
+            "-",
+            { label: "Delete section", danger: true, onClick: () => this.lyricsChanged(sheet.removeBlock(this.blocks, b)) },
+        ]);
+    }
+
+    addAfterMenu(x, y, b) {
+        openMenu(x, y, sheet.TAGS.map((tag) => ({
+            label: "[" + tag + "]",
+            color: tagColor(tag),
+            onClick: () => this.lyricsChanged(sheet.addBlock(this.blocks, b, tag), { b: b + 1, l: 0 }),
+        })));
+    }
+
+    lineMenu(x, y, b, l) {
+        const line = this.blocks[b]?.lines[l] ?? "";
+        const moved = (step) => {
+            const result = sheet.moveLine(this.blocks, b, l, step);
+            this.lyricsChanged(result.blocks, { b: result.b, l: result.l });
+        };
+        openMenu(x, y, [
+            { label: "Edit line", onClick: () => this.startEdit(b, l) },
+            { label: "Add a line below", onClick: () => this.startNewLine(b, l + 1) },
+            { label: "Duplicate line", onClick: () => this.lyricsChanged(sheet.duplicateLine(this.blocks, b, l), { b, l: l + 1 }) },
+            { label: "Add a stanza break below", onClick: () => this.lyricsChanged(sheet.insertLine(this.blocks, b, l + 1, "")) },
+            "-",
+            { label: "Duplicate stanza", disabled: !line, onClick: () => this.lyricsChanged(sheet.duplicateStanza(this.blocks, b, l)) },
+            { label: "Delete stanza", disabled: !line, danger: true, onClick: () => this.lyricsChanged(sheet.removeStanza(this.blocks, b, l)) },
+            "-",
+            { label: "Move up", onClick: () => moved(-1) },
+            { label: "Move down", onClick: () => moved(1) },
+            "-",
+            { label: line ? "Delete line" : "Delete break", danger: true, onClick: () => this.lyricsChanged(sheet.removeLine(this.blocks, b, l)) },
+        ]);
+    }
+}
+
+function datalist(id, values) {
+    const list = document.createElement("datalist");
+    list.id = id;
+    for (const value of values) {
+        const option = document.createElement("option");
+        option.value = value;
+        list.appendChild(option);
+    }
+    return list;
+}
+
+function openEditor(node) {
+    try {
+        new SongEditor(node);
+    } catch (error) {
+        console.error("[ACE Flash] the song editor failed to open:", error);
+        warned("The song editor could not open: " + (error?.message || error)
+            + "\n\nThe caption and lyrics text boxes are still on the node's properties panel.");
+    }
+}
+
+function textOnNode(node) {
+    return node?.properties?.[TEXT_PROPERTY] === true;
+}
+
+function fieldShown(node) {
+    return Boolean(node.__aceflashField) && !widgetNamed(node, FIELD_UI)?.hidden;
+}
+
+function showText(node) {
+    const on = textOnNode(node);
+    node.__aceflashTextToggle?.setAttribute("aria-pressed", String(on));
+    let boxes = false;
+    if (sourceTexts(node)) {
+        boxes = on && !sourceOf(node, LYRICS);
+        showWidget(node, FIELD_UI, boxes);
+    } else {
+        const style = on && !sourceOf(node, STYLE);
+        const lyrics = on && !sourceOf(node, LYRICS);
+        showWidget(node, STYLE, style);
+        showWidget(node, LYRICS, lyrics);
+        boxes = style || lyrics;
+    }
+    showWidget(node, SUMMARY_UI, !boxes);
+    node.setDirtyCanvas?.(true, true);
+}
+
+function refresh(node) {
+    showText(node);
+    paintSummary(node);
+}
+
+function roomForText(node) {
+    const least = node.computeSize?.();
+    if (!least || !node.size) return;
+    node.setSize?.([Math.max(node.size[0], least[0], TEXT_W), Math.max(node.size[1], least[1] + TEXT_ROOM)]);
+}
+
+function flipText(node) {
+    node.properties = node.properties || {};
+    const on = !textOnNode(node);
+    if (on) node.properties[TEXT_PROPERTY] = true;
+    else delete node.properties[TEXT_PROPERTY];
+    refresh(node);
+    if (on) roomForText(node);
+    app.graph?.setDirtyCanvas?.(true, true);
+    graphChanged();
+}
+
+function fillField(node, box) {
+    const area = node.__aceflashField?.area;
+    if (!area || document.activeElement === area) return;
+    const shown = box.score || String(node.__aceflashLyrics || "");
+    if (area.value !== shown) area.value = shown;
+}
+
+function lyricsField(node) {
+    const holder = element("div", "aceflash-node-text");
+    const state = element("div", "aceflash-node-state");
+    const area = element("textarea", "comfy-multiline-input");
+    area.placeholder = LYRICS;
+    area.spellcheck = Boolean(app.extensionManager?.setting?.get?.("Comfy.TextareaWidget.Spellcheck"));
+    holder.append(state, area);
+    let settle = null;
+    const saved = () => {
+        clearTimeout(settle);
+        settle = null;
+        graphChanged();
+    };
+    area.addEventListener("input", () => {
+        const widget = widgetNamed(node, LYRICS);
+        if (!widget) return;
+        widget.value = editValue(area.value, node.__aceflashLyrics,
+            node.__aceflashTrack || splitMark(widget.value ?? "").words);
+        node.setDirtyCanvas?.(true, true);
+        paintSummary(node);
+        clearTimeout(settle);
+        settle = setTimeout(saved, FIELD_SETTLE);
+    });
+    area.addEventListener("change", saved);
+    area.addEventListener("wheel", (event) => {
+        const across = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+        if (!event.ctrlKey && !across && area.scrollHeight > area.clientHeight) {
+            event.stopPropagation();
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        app.canvas?.processMouseWheel?.(event);
+    });
+    node.__aceflashField = { state, area };
+    panelWidget(node, FIELD_UI, holder, () => FIELD_H, true);
+}
+
+function paintSummary(node) {
+    const holder = node.__aceflashSummary;
+    if (!holder) return;
+    if (sourceTexts(node)) {
+        paintLyricsSummary(node);
+        return;
+    }
+
+    const styleFrom = sourceOf(node, STYLE);
+    const lyricsFrom = sourceOf(node, LYRICS);
+    if (node.__aceflashButton) node.__aceflashButton.disabled = Boolean(styleFrom && lyricsFrom);
+    if (widgetNamed(node, SUMMARY_UI)?.hidden) return;
+    holder.replaceChildren();
+    if (styleFrom && lyricsFrom) {
+        holder.append(
+            line([dim("Caption and lyrics come in through wires from")]),
+            line([key(styleFrom.title === lyricsFrom.title ? styleFrom.title : styleFrom.title + " and " + lyricsFrom.title)]),
+            line([dim("Edit them where they are written.")]),
+        );
+        return;
+    }
+
+    const facts = sheet.summarize(String(widgetNamed(node, STYLE)?.value ?? ""),
+        String(widgetNamed(node, LYRICS)?.value ?? ""));
+
+    if (styleFrom) {
+        holder.appendChild(line([dim("caption from "), key(styleFrom.title)]));
+    } else {
+        const head = [];
+        const put = (text) => {
+            if (head.length) head.push(dim(" \u00B7 "));
+            head.push(key(text));
+        };
+        if (facts.language) put(facts.language);
+        if (facts.bpm !== null) put(facts.bpm + " BPM");
+        if (facts.voice) put(facts.voice);
+        if (!head.length) head.push(dim("no language, tempo or voice named"));
+        holder.appendChild(line(head));
+        holder.appendChild(line([dim(facts.others.join(", ") || "no other caption details")]));
+    }
+
+    if (lyricsFrom) {
+        holder.appendChild(line([dim("lyrics from "), key(lyricsFrom.title)]));
+    } else if (!facts.sections.length) {
+        holder.appendChild(line([dim("no lyrics: instrumental")]));
+    } else {
+        const tags = facts.sections.map((section) => {
+            const span = element("span", "aceflash-sum-tag",
+                (section.name ? "[" + section.name + "]" : "[ ]") + " " + section.lines);
+            span.style.color = tagColor(section.tag);
+            return span;
+        });
+        holder.appendChild(line(tags));
+        holder.appendChild(lyricsPreview(String(widgetNamed(node, LYRICS)?.value ?? "")));
+    }
+
+    function line(children) {
+        const row = element("div", "aceflash-sum-row");
+        row.append(...children);
+        return row;
+    }
+    function key(text) {
+        return element("span", "aceflash-sum-key", text);
+    }
+    function dim(text) {
+        return element("span", "aceflash-sum-dim", text);
+    }
+}
+
+function hasSungLines(text) {
+    return sheet.summarize("", String(text || "")).sung > 0;
+}
+
+function paintLyricsSummary(node) {
+    const texts = sourceTexts(node);
+    const field = fieldShown(node) ? node.__aceflashField : null;
+    const holder = field ? field.state : node.__aceflashSummary;
+    holder.replaceChildren();
+    const row = (...children) => {
+        const made = element("div", "aceflash-sum-row");
+        made.append(...children);
+        holder.appendChild(made);
+    };
+    const strong = (text) => element("span", "aceflash-sum-key", text);
+    const faint = (text) => element("span", "aceflash-sum-dim", text);
+    const wired = sourceOf(node, LYRICS);
+    const box = splitMark(widgetNamed(node, LYRICS)?.value ?? "");
+    if (node.__aceflashResetLyrics) node.__aceflashResetLyrics.hidden = Boolean(wired) || !box.score;
+    if (node.__aceflashButton) node.__aceflashButton.disabled = Boolean(wired);
+    if (wired) {
+        row(faint("The lyrics come in through a wire from "), strong(wired.title || "another node"));
+        row(faint("Sent on as they arrive."));
+        return;
+    }
+    if (field) fillField(node, box);
+    const track = node.__aceflashTrack || null;
+    const shown = box.score || String(node.__aceflashLyrics || "");
+    const facts = sheet.summarize("", shown);
+    const named = facts.sections.length + (facts.sections.length === 1 ? " section" : " sections");
+    const count = named + ", " + facts.sung + (facts.sung === 1 ? " line" : " lines");
+    if (box.score) {
+        row(strong("Edited lyrics"), faint(" \u00B7 " + count));
+        if (box.words && track && box.words !== track) row(element("span", "aceflash-sum-warn", texts.otherRow));
+        else if (!field) row(faint("Sent on instead of the node's own lyrics."));
+    } else if (facts.sung > 0) {
+        row(strong(texts.wordsHeading), faint(" \u00b7 " + count));
+        if (!field) row(faint(texts.wordsRow));
+    } else if (shown) {
+        row(strong("Section tags"), faint(" \u00B7 " + named + texts.tagsFound));
+        if (!field) row(faint("Edit lyrics\u2026 to write the words under them."));
+    } else {
+        row(strong("No section tags yet"));
+        row(faint(texts.noTags));
+        return;
+    }
+    if (!field) holder.appendChild(lyricsPreview(shown));
+}
+
+async function resetLyrics(node) {
+    const box = splitMark(widgetNamed(node, LYRICS)?.value ?? "");
+    if (!box.score) return;
+    if (!(await confirmed("The next run outputs the node's own lyrics again.",
+        { title: "Throw away the lyrics kept on this node?", ok: "Throw them away",
+          danger: true }))) return;
+    setWidgetValue(node, LYRICS, "");
+    paintSummary(node);
+}
+
+function install(node) {
+    installStyle(EDITOR_STYLE_ID, EDITOR_STYLE);
+    const texts = sourceTexts(node);
+    const lyricsOnly = Boolean(texts);
+    const { buttons } = buttonRow(node, "aceflash_song_edit", lyricsOnly ? [
+        { label: LYRICS_LABEL, tooltip: texts?.lyricsTooltip, onClick: () => openEditor(node) },
+        { label: RESET_LYRICS_LABEL, tooltip: texts?.resetTooltip, onClick: () => resetLyrics(node) },
+        { label: TEXT_LABEL, tooltip: LYRICS_TEXT_TOOLTIP, onClick: () => flipText(node) },
+    ] : [
+        { label: EDIT_LABEL, tooltip: EDIT_TOOLTIP, onClick: () => openEditor(node) },
+        { label: TEXT_LABEL, tooltip: TEXT_TOOLTIP, onClick: () => flipText(node) },
+    ]);
+    node.__aceflashButton = buttons[0];
+    if (lyricsOnly) {
+        node.__aceflashResetLyrics = buttons[1];
+        buttons[1].hidden = true;
+    }
+    const toggle = buttons[buttons.length - 1];
+    toggle.classList.add("aceflash-toggle");
+    toggle.prepend(element("span", "aceflash-check"));
+    node.__aceflashTextToggle = toggle;
+
+    const summary = element("div", "aceflash-summary");
+    summary.title = lyricsOnly ? "Click to open the lyrics editor" : "Click to open the song editor";
+    summary.addEventListener("click", () => {
+        if (!node.__aceflashButton?.disabled) openEditor(node);
+    });
+    node.__aceflashSummary = summary;
+    panelWidget(node, SUMMARY_UI, summary, () => SUMMARY_H, true);
+    if (lyricsOnly) lyricsField(node);
+
+    showWidget(node, STYLE, false);
+    showWidget(node, LYRICS, false);
+    const styleBox = lyricsOnly ? null : widgetNamed(node, STYLE);
+    if (styleBox) {
+        styleBox.options = styleBox.options || {};
+        styleBox.options.getMaxHeight = () => STYLE_BOX_H;
+    }
+    unbindSockets(node);
+
+    for (const name of [STYLE, LYRICS]) {
+        const widget = widgetNamed(node, name);
+        if (!widget) continue;
+        const original = widget.callback;
+        widget.callback = function () {
+            const result = original?.apply(this, arguments);
+            paintSummary(node);
+            return result;
+        };
+    }
+    refresh(node);
+}
+
+function unbindSockets(node) {
+    for (const input of node.inputs || []) {
+        if ((input.name === STYLE || input.name === LYRICS) && input.widget) {
+            input.widget = undefined;
+        }
+    }
+    node.setDirtyCanvas?.(true, true);
+}
+
+function rebindOnSave(saved) {
+    for (const input of saved?.inputs || []) {
+        if ((input.name === STYLE || input.name === LYRICS) && !input.widget) {
+            input.widget = { name: input.name };
+        }
+    }
+}
+
+const PROGRESS_CAPTION = "$$node-text-preview";
+const PROGRESS_CAPTION_H = 58;
+
+function capProgressCaption(node) {
+    const caption = node.widgets?.find((w) => w.name === PROGRESS_CAPTION);
+    if (!caption || caption.__aceflashCapped) return;
+    caption.options = caption.options || {};
+    const least = caption.options.getMinHeight;
+    caption.options.getMaxHeight = () => (least ? least() : PROGRESS_CAPTION_H);
+    caption.__aceflashCapped = true;
+    node.setDirtyCanvas?.(true, true);
+}
+
+function lyricsPreview(lyrics) {
+    const holder = element("div", "aceflash-sum-lyrics");
+    for (const block of sheet.parseLyrics(lyrics)) {
+        if (block.tag !== null) {
+            const tag = element("span", "aceflash-sum-tag", sheet.header(block));
+            tag.style.color = tagColor(block.tag);
+            holder.append(tag, "\n");
+        }
+        holder.append(block.lines.join("\n") + "\n");
+    }
+    return holder;
+}
+
+app.registerExtension({
+    name: "aceflash.song_editor",
+    async beforeRegisterNodeDef(nodeType, nodeData) {
+        if (!NODES.includes(nodeData.name)) return;
+
+        if (nodeData.name === TRANSCRIBE || nodeData.name === LOAD_MIDI) {
+            const onExecuted = nodeType.prototype.onExecuted;
+            nodeType.prototype.onExecuted = function (message) {
+                const result = onExecuted?.apply(this, arguments);
+                const tags = message?.[LYRICS_UI]?.[0];
+                const track = message?.[TRACK_UI]?.[0];
+                if (typeof tags === "string") this.__aceflashLyrics = tags;
+                if (typeof track === "string") this.__aceflashTrack = track;
+                if (typeof tags === "string" || typeof track === "string") paintSummary(this);
+                return result;
+            };
+        }
+
+        const onNodeCreated = nodeType.prototype.onNodeCreated;
+        nodeType.prototype.onNodeCreated = function () {
+            const result = onNodeCreated?.apply(this, arguments);
+            try {
+                install(this);
+            } catch (error) {
+                console.error("[ACE Flash] the song editor could not be added to this node:", error);
+                showWidget(this, STYLE, true);
+                showWidget(this, LYRICS, true);
+            }
+            return result;
+        };
+
+        const onConfigure = nodeType.prototype.onConfigure;
+        nodeType.prototype.onConfigure = function () {
+            const result = onConfigure?.apply(this, arguments);
+            unbindSockets(this);
+            setTimeout(() => refresh(this), 0);
+            return result;
+        };
+
+        const onDrawForeground = nodeType.prototype.onDrawForeground;
+        nodeType.prototype.onDrawForeground = function () {
+            capProgressCaption(this);
+            return onDrawForeground?.apply(this, arguments);
+        };
+
+        const onSerialize = nodeType.prototype.onSerialize;
+        nodeType.prototype.onSerialize = function (saved) {
+            const result = onSerialize?.apply(this, arguments);
+            rebindOnSave(saved);
+            return result;
+        };
+
+        const onConnectionsChange = nodeType.prototype.onConnectionsChange;
+        nodeType.prototype.onConnectionsChange = function () {
+            const result = onConnectionsChange?.apply(this, arguments);
+            setTimeout(() => refresh(this), 0);
+            return result;
+        };
+    },
+});

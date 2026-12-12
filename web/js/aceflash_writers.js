@@ -4,7 +4,7 @@ import {
     ask, buttonRow, confirmed, element, frame, graphChanged, installStyle, warned, widgetNamed,
 } from "./aceflash_controls.js";
 
-export const NODES = ["AceFlashWriteSong"];
+export const NODES = ["AceFlashWriteSong", "AceFlashTranscribe"];
 const WIDGET = "model";
 const PROBLEM_PREFIX = "!! ";
 const TAIL = / \([^()]*\)$/;

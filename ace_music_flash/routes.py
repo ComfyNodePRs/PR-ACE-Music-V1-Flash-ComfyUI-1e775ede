@@ -1,4 +1,4 @@
-"""Local writer catalogue operations for ComfyUI."""
+"""Song, score, MIDI and writer catalogue routes for ComfyUI."""
 
 import asyncio
 import logging
@@ -6,6 +6,235 @@ import logging
 log = logging.getLogger(__name__)
 PREFIX = "/ace-flash"
 UNEXPECTED = "{} failed. See the ComfyUI console."
+
+
+LONGEST = 200000
+"""Characters of style plus lyrics the token route will read.
+
+A song's lyrics are a few thousand characters at most. The cap is there so a
+pasted book cannot tie up a server thread, not to shape any real use."""
+
+
+def answer_tokens(body) -> tuple:
+    """``(payload, status)`` for one request to the token route.
+
+    Kept apart from the aiohttp handler so it can be tested without a server.
+    """
+    if not isinstance(body, dict):
+        return {"ok": False, "error": "Send a JSON object with style and lyrics."}, 400
+    style = body.get("style", "")
+    lyrics = body.get("lyrics", "")
+    if not isinstance(style, str) or not isinstance(lyrics, str):
+        return {"ok": False, "error": "style and lyrics must be strings."}, 400
+    if len(style) + len(lyrics) > LONGEST:
+        return {"ok": False, "error": "That is far longer than any song."}, 413
+
+    from . import tokens
+
+    try:
+        return tokens.lyric_cuts(style, lyrics, str(body.get("checkpoint") or "auto")), 200
+    except Exception as error:
+        log.warning("[ace_music_flash.routes] token cuts failed: %s", error, exc_info=True)
+        return {"ok": True, "available": False, "problem": UNEXPECTED.format("Drawing the token cuts")}, 200
+
+
+def _score_problem(error) -> dict:
+    """A failure the editor shows: what is wrong with the score as it is, anything else logged.
+
+    A ValueError is the score's own fault and says which bar and why; any other
+    failure is the pack's, and its words stay in the console.
+    """
+    if not isinstance(error, ValueError):
+        log.warning("[ace_music_flash.routes] the score editor failed: %s", error, exc_info=True)
+        return {"ok": False, "error": UNEXPECTED.format("The score editor")}
+    return {"ok": False, "error": str(error)}
+
+
+def answer_score_read(body) -> tuple:
+    """``(payload, status)`` for the score editor asking to draw a score.
+
+    A score cut off where the model ran out of room is drawn up to its last
+    whole group, and the sheet says so with ``cut``.
+    """
+    if not isinstance(body, dict) or not isinstance(body.get("abc"), str):
+        return {"ok": False, "error": "Send a JSON object with the score as 'abc'."}, 400
+
+    from . import notation
+
+    try:
+        text, cut = notation.editable(body["abc"])
+        sheet = notation.read(text)
+        sheet["cut"] = cut
+        return {"ok": True, "sheet": sheet}, 200
+    except Exception as error:  # noqa: BLE001 - the window shows what went wrong
+        return _score_problem(error), 200
+
+
+def answer_score_write(body) -> tuple:
+    """``(payload, status)`` for the score editor writing an edit into a score.
+
+    The answer carries the new text, the bars that were written again, and the
+    new text read back, so the window redraws from what the score now says
+    rather than from what it asked for.
+
+    A cut score is written on its whole groups, so an edit leaves the
+    unfinished end out; an edit that changes nothing hands the score back as it
+    came, end and all, so taking an edit back leaves the node as it was.
+    """
+    if not isinstance(body, dict) or not isinstance(body.get("abc"), str) \
+            or "sheet" not in body:
+        return {"ok": False, "error": "Send a JSON object with the score as 'abc' and "
+                                      "the edit as 'sheet'."}, 400
+
+    from . import notation
+
+    try:
+        text, cut = notation.editable(body["abc"])
+        written = notation.write(text, body["sheet"])
+        sheet = notation.read(written["abc"])
+        same = cut and written["abc"].strip() == text.strip()
+        sheet["cut"] = same
+        return {"ok": True, "abc": body["abc"] if same else written["abc"], "bars": written["bars"],
+                "sheet": sheet}, 200
+    except Exception as error:  # noqa: BLE001 - the window shows what went wrong
+        return _score_problem(error), 200
+
+
+def answer_score_length(body) -> tuple:
+    """``(payload, status)`` for the editor making a score longer, or making one from nothing.
+
+    An empty ``abc`` asks for a blank score of that many bars, which is how the
+    window offers a grid to someone with nothing to edit yet; anything else is
+    the score to add empty bars to. The answer is read back before it is sent,
+    so a text the roll could not draw never reaches the window.
+    """
+    if not isinstance(body, dict) or not isinstance(body.get("abc"), str) \
+            or not isinstance(body.get("bars"), int) or isinstance(body.get("bars"), bool):
+        return {"ok": False, "error": "Send a JSON object with the score as 'abc' and "
+                                      "the bars wanted as a whole number 'bars'."}, 400
+
+    from . import notation
+
+    bpm = body.get("bpm", notation.BLANK_BPM)
+    if not isinstance(bpm, int) or isinstance(bpm, bool):
+        return {"ok": False, "error": "'bpm' must be a whole number."}, 400
+    try:
+        text = notation.blank(body["bars"], bpm) if not body["abc"].strip() \
+            else notation.lengthened(notation.editable(body["abc"])[0], body["bars"])
+        notation.read(text)
+        return {"ok": True, "abc": text}, 200
+    except Exception as error:  # noqa: BLE001 - the window shows what went wrong
+        return _score_problem(error), 200
+
+
+def answer_score_transpose(body) -> tuple:
+    """``(payload, status)`` for the score editor moving the whole score to another key.
+
+    The move is the one the 'transpose' option makes, so both parts, every
+    chord symbol and every key field go together, and the moved text is read
+    back note by note before it is handed over. Writing another K: into the
+    text would do something else: the same letters read in the new key.
+
+    A cut score is moved on its whole groups, as an edit is written on them. A
+    score the move cannot spell is refused with the reason, and the window
+    keeps the key it had.
+    """
+    if not isinstance(body, dict) or not isinstance(body.get("abc"), str):
+        return {"ok": False, "error": "Send a JSON object with the score as 'abc' and "
+                                      "the move as a whole number 'semitones'."}, 400
+    semitones = body.get("semitones")
+    if not isinstance(semitones, int) or isinstance(semitones, bool) or not 0 < abs(semitones) < 12:
+        return {"ok": False, "error": "'semitones' must be a whole number from -11 to 11, not 0."}, 400
+    if len(body["abc"]) > LONGEST:
+        return {"ok": False, "error": "That is far longer than any score."}, 413
+
+    from . import notation, transpose
+
+    try:
+        text, _cut = notation.editable(body["abc"])
+        try:
+            moved = transpose.move(text, semitones)
+        except ValueError as error:
+            return {"ok": False, "error": str(error).split("\n\n")[0]
+                    + " The score stays in the key it is in."}, 200
+        sheet = notation.read(moved.text)
+        sheet["cut"] = False
+        return {"ok": True, "abc": moved.text, "sheet": sheet, "before": moved.before,
+                "after": moved.after}, 200
+    except Exception as error:  # noqa: BLE001 - the window shows what went wrong
+        return _score_problem(error), 200
+
+
+def answer_score_words(body) -> tuple:
+    """``(payload, status)`` for the score editor asking where the words of a song lie under its notes.
+
+    The answer is ``underlay.lay`` on the score as the roll draws it, so the
+    notes it counts are the ones in the window. A cut score is laid on its
+    whole groups, as an edit is written on them.
+    """
+    if not isinstance(body, dict) or not isinstance(body.get("abc"), str) \
+            or not isinstance(body.get("lyrics"), str):
+        return {"ok": False, "error": "Send a JSON object with the score as 'abc' and the "
+                                      "words as 'lyrics'."}, 400
+    if len(body["abc"]) + len(body["lyrics"]) > LONGEST:
+        return {"ok": False, "error": "That is far longer than any song."}, 413
+
+    from . import notation, underlay
+
+    try:
+        text, _cut = notation.editable(body["abc"])
+        laid = underlay.lay(notation.read(text), body["lyrics"])
+        laid["ok"] = True
+        return laid, 200
+    except Exception as error:  # noqa: BLE001 - the window shows what went wrong
+        return _score_problem(error), 200
+
+
+def answer_midi_tracks(body) -> tuple:
+    """``(payload, status)`` for 'ACE Flash Load MIDI' asking what a file in the input folder holds.
+
+    Asked before any run, so the list on the node names the tracks while they
+    are still being chosen. A file that cannot be read, or a choice of tracks
+    that cannot be sung, is 200 with ``ok: false`` and the reason -- with the
+    tracks, when the file itself could be read.
+    """
+    if not isinstance(body, dict) or not isinstance(body.get("name"), str):
+        return {"ok": False, "error": "Send a JSON object with the file's name as 'name'."}, 400
+
+    from . import load_midi
+
+    choice = [str(body.get(key) or default)
+              for key, default in (("mode", "melody"), ("vocal_track", "auto"), ("instrument_track", "auto"))]
+    try:
+        return load_midi.summary(body["name"], *choice), 200
+    except ValueError as error:
+        return {"ok": False, "error": str(error), "parts": []}, 200
+    except OSError as error:
+        log.warning("[ace_music_flash.routes] a MIDI file could not be read: %s", error)
+        return {"ok": False, "error": load_midi.UNREADABLE, "parts": []}, 200
+    except Exception as error:  # noqa: BLE001 - the node shows what went wrong
+        log.warning("[ace_music_flash.routes] reading a MIDI file failed: %s", error, exc_info=True)
+        return {"ok": False, "parts": [], "error": UNEXPECTED.format("Reading the file")}, 200
+
+
+def answer_score_midi(body) -> tuple:
+    """``(payload, status)`` for the score editor saving a score as a MIDI file, handed back as base64."""
+    if not isinstance(body, dict) or not isinstance(body.get("abc"), str):
+        return {"ok": False, "error": "Send a JSON object with the score as 'abc'."}, 400
+    if len(body["abc"]) > LONGEST:
+        return {"ok": False, "error": "That is far longer than any score."}, 413
+
+    import base64
+
+    from . import edits, notation
+    from .midi import export
+
+    try:
+        score = edits.read(body["abc"]).score
+        data = export.midi_of(notation.whole_groups(score) or score)
+    except Exception as error:  # noqa: BLE001 - the window shows what went wrong
+        return _score_problem(error), 200
+    return {"ok": True, "data": base64.b64encode(data).decode("ascii")}, 200
 
 
 def _model_list(work, *args) -> tuple:
@@ -102,7 +331,17 @@ async def release_on_free(request, response):
             from . import llm
             from .backends.resolve import _load
 
+            from .asr import runtime as speech
+            from .sheetsage import runtime as score
+            from .vocals import runtime as vocals
+            from .whisper import runtime as whisper
+
             _load.cache_clear()
+            for model in (speech, score, vocals, whisper):
+                if model.is_loaded():
+                    await asyncio.to_thread(model.unload)
+            if speech.aligner_loaded():
+                await asyncio.to_thread(speech.unload_aligner)
             if llm.is_loaded():
                 await asyncio.to_thread(llm.unload)
     except Exception:
@@ -135,6 +374,28 @@ def register() -> None:
                     request.method, request.path, request.remote)
         payload, status = refused_answer(why)
         return web.json_response(payload, status=status)
+
+    def editor(path, work, local=False):
+        @routes.post(PREFIX + path)
+        async def handler(request):
+            if local:
+                answer = refused(request)
+                if answer is not None:
+                    return answer
+            body = await body_of(request)
+            if isinstance(body, dict) and isinstance(body.get("abc"), str) and len(body["abc"]) > LONGEST:
+                return web.json_response({"ok": False, "error": "Score too long."}, status=413)
+            payload, status = await asyncio.to_thread(work, body)
+            return web.json_response(payload, status=status)
+
+    editor("/midi/tracks", answer_midi_tracks, local=True)
+    editor("/tokens", answer_tokens)
+    editor("/score/read", answer_score_read)
+    editor("/score/write", answer_score_write)
+    editor("/score/length", answer_score_length)
+    editor("/score/transpose", answer_score_transpose)
+    editor("/score/words", answer_score_words)
+    editor("/score/midi", answer_score_midi)
 
     @routes.get(PREFIX + "/writers")
     async def writers(request):
