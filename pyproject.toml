@@ -10,6 +10,9 @@ dependencies = ["requests>=2.28", "PyYAML>=6", "tokenizers>=0.20"]
 [project.optional-dependencies]
 writer = ["llama-cpp-python>=0.3"]
 
+[project.urls]
+Repository = "https://github.com/pytraveler/ACE-Music-V1-Flash-ComfyUI"
+
 [tool.comfy]
 DisplayName = "ACE Music V1 Flash"
 PublisherId = "darkil"
