@@ -1,0 +1,28 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+/.github export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/.comfyignore export-ignore
+/tools export-ignore
+/dev-junction.ps1 export-ignore
+/dev-junction.bat export-ignore
+/comfyui-path.txt export-ignore
+/ROADMAP.md export-ignore
+/.mcp.json export-ignore
+/.env export-ignore
+/profiles export-ignore
+/models export-ignore
+/output export-ignore
+/scratch export-ignore
+*.png binary
+*.jpg binary
+*.flac binary
+*.ogg binary
+*.wav binary
+*.mp3 binary
+*.mid binary
+*.kar binary
+*.rmi binary
+*.safetensors binary
+*.gguf binary

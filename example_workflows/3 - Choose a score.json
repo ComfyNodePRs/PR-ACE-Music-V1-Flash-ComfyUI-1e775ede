@@ -1,0 +1,536 @@
+{
+  "id": "0ca7d557-cafe-44cd-a753-3f716031cab6",
+  "revision": 0,
+  "last_node_id": 7,
+  "last_link_id": 6,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "AceFlashPlanBatch",
+      "pos": [
+        100,
+        130
+      ],
+      "size": [
+        400,
+        312
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AceFlashPlanBatch"
+      },
+      "inputs": [
+        {
+          "localized_name": "caption",
+          "name": "caption",
+          "type": "STRING",
+          "widget": {
+            "name": "caption"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "lyrics",
+          "name": "lyrics",
+          "type": "STRING",
+          "widget": {
+            "name": "lyrics"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "duration",
+          "name": "duration",
+          "type": "FLOAT",
+          "widget": {
+            "name": "duration"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "count",
+          "name": "count",
+          "type": "INT",
+          "widget": {
+            "name": "count"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "options",
+          "name": "options",
+          "shape": 7,
+          "type": "ACE_FLASH_OPTIONS",
+          "link": null
+        },
+        {
+          "localized_name": "plan_yaml",
+          "name": "plan_yaml",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "plan_yaml"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "plans",
+          "name": "plans",
+          "type": "ACE_FLASH_PLANS",
+          "links": [
+            1
+          ]
+        },
+        {
+          "localized_name": "scores",
+          "name": "scores",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "Acoustic pop, gentle female vocals in Russian, piano and guitar, 100 bpm, C major",
+        "[Verse]\n\u041d\u0430 \u0442\u0440\u0430\u043c\u0432\u0430\u0439\u043d\u044b\u0445 \u043f\u0440\u043e\u0432\u043e\u0434\u0430\u0445\n\u0414\u043e\u0436\u0434\u044c \u0438\u0433\u0440\u0430\u0435\u0442 \u0434\u043e \u0443\u0442\u0440\u0430.\n\u042f \u0440\u0438\u0441\u0443\u044e \u043d\u0430 \u0441\u0442\u0435\u043a\u043b\u0435\n\u0414\u0432\u0430 \u043e\u043a\u043e\u0448\u043a\u0430 \u0432 \u0434\u0435\u043a\u0430\u0431\u0440\u0435.\n\n[Chorus]\n\u0421\u0432\u0435\u0442 \u0432 \u043e\u043a\u043d\u0435, \u0441\u0432\u0435\u0442 \u0432 \u043e\u043a\u043d\u0435,\n\u041f\u043e\u0435\u0437\u0436\u0430\u0439 \u0441\u043e \u043c\u043d\u043e\u0439 \u043a \u0432\u0435\u0441\u043d\u0435!",
+        30,
+        7,
+        "fixed",
+        2,
+        ""
+      ]
+    },
+    {
+      "id": 2,
+      "type": "AceFlashSelectPlan",
+      "pos": [
+        600,
+        130
+      ],
+      "size": [
+        430,
+        122
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AceFlashSelectPlan"
+      },
+      "inputs": [
+        {
+          "localized_name": "plans",
+          "name": "plans",
+          "type": "ACE_FLASH_PLANS",
+          "link": 1
+        },
+        {
+          "localized_name": "index",
+          "name": "index",
+          "type": "INT",
+          "widget": {
+            "name": "index"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "plan",
+          "name": "plan",
+          "type": "ACE_FLASH_PLAN",
+          "links": [
+            2
+          ]
+        },
+        {
+          "localized_name": "score_abc",
+          "name": "score_abc",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "plan_yaml",
+          "name": "plan_yaml",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        0
+      ]
+    },
+    {
+      "id": 3,
+      "type": "AceFlashRenderPlan",
+      "pos": [
+        1110,
+        130
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AceFlashRenderPlan"
+      },
+      "inputs": [
+        {
+          "localized_name": "plan",
+          "name": "plan",
+          "type": "ACE_FLASH_PLAN",
+          "link": 2
+        },
+        {
+          "localized_name": "score_abc",
+          "name": "score_abc",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "score_abc"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "plan_yaml",
+          "name": "plan_yaml",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "plan_yaml"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "options",
+          "name": "options",
+          "shape": 7,
+          "type": "ACE_FLASH_OPTIONS",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "audio",
+          "name": "audio",
+          "type": "AUDIO",
+          "links": null
+        },
+        {
+          "localized_name": "latents",
+          "name": "latents",
+          "type": "ACE_FLASH_LATENTS",
+          "links": [
+            3
+          ]
+        },
+        {
+          "localized_name": "generation_info",
+          "name": "generation_info",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "",
+        ""
+      ]
+    },
+    {
+      "id": 4,
+      "type": "AceFlashDecodeLatents",
+      "pos": [
+        1610,
+        130
+      ],
+      "size": [
+        214.59921875,
+        46
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AceFlashDecodeLatents"
+      },
+      "inputs": [
+        {
+          "localized_name": "latents",
+          "name": "latents",
+          "type": "ACE_FLASH_LATENTS",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "audio",
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            4
+          ]
+        },
+        {
+          "localized_name": "generation_info",
+          "name": "generation_info",
+          "type": "STRING",
+          "links": [
+            5
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "SaveAudio",
+      "pos": [
+        1924.59921875,
+        130
+      ],
+      "size": [
+        329.2798828125,
+        112
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.48.1",
+        "Node name for S&R": "SaveAudio"
+      },
+      "inputs": [
+        {
+          "localized_name": "audio",
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 4
+        },
+        {
+          "localized_name": "filename_prefix",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "audioUI",
+          "name": "audioUI",
+          "type": "AUDIO_UI",
+          "widget": {
+            "name": "audioUI"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "audio",
+          "name": "audio",
+          "type": "AUDIO",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        "ACE-Flash/stages"
+      ]
+    },
+    {
+      "id": 6,
+      "type": "AceFlashGenerationInfo",
+      "pos": [
+        1924.59921875,
+        372
+      ],
+      "size": [
+        400,
+        248
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "Node name for S&R": "AceFlashGenerationInfo"
+      },
+      "inputs": [
+        {
+          "localized_name": "generation_info",
+          "name": "generation_info",
+          "type": "STRING",
+          "widget": {
+            "name": "generation_info"
+          },
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "lyrics",
+          "name": "lyrics",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "caption",
+          "name": "caption",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "model_name",
+          "name": "model_name",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "links": [
+            6
+          ]
+        },
+        {
+          "localized_name": "sampler_seed",
+          "name": "sampler_seed",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "score_abc",
+          "name": "score_abc",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "plan_yaml",
+          "name": "plan_yaml",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 7,
+      "type": "PreviewAny",
+      "pos": [
+        2424.59921875,
+        130
+      ],
+      "size": [
+        410,
+        300
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.48.1",
+        "Node name for S&R": "PreviewAny"
+      },
+      "inputs": [
+        {
+          "localized_name": "source",
+          "name": "source",
+          "type": "*",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "STRING",
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "widgets_values": []
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "ACE_FLASH_PLANS"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      0,
+      "ACE_FLASH_PLAN"
+    ],
+    [
+      3,
+      3,
+      1,
+      4,
+      0,
+      "ACE_FLASH_LATENTS"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      0,
+      "AUDIO"
+    ],
+    [
+      5,
+      4,
+      1,
+      6,
+      0,
+      "STRING"
+    ],
+    [
+      6,
+      6,
+      5,
+      7,
+      0,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {},
+  "version": 0.4
+}

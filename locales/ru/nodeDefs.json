@@ -1,0 +1,194 @@
+{
+  "AceFlashGenerateSong": {
+    "display_name": "ACE Flash · Генерация песни",
+    "inputs": {
+      "caption": {
+        "name": "Описание звучания"
+      },
+      "lyrics": {
+        "name": "Текст песни"
+      },
+      "duration": {
+        "name": "Лимит, с",
+        "tooltip": "Верхняя граница в секундах. При 0 оценивается по тексту или партитуре."
+      },
+      "seed": {
+        "name": "Сид"
+      },
+      "score_abc": {
+        "name": "Партитура ABC"
+      },
+      "options": {
+        "name": "Настройки"
+      },
+      "plan_yaml": {
+        "name": "План YAML"
+      }
+    }
+  },
+  "AceFlashOptions": {
+    "display_name": "ACE Flash · Настройки",
+    "inputs": {
+      "checkpoint": {
+        "name": "Чекпойнт"
+      },
+      "backend": {
+        "name": "Режим загрузки"
+      },
+      "score_mode": {
+        "name": "Партитура"
+      },
+      "steps": {
+        "name": "Шаги"
+      },
+      "sampler_seed": {
+        "name": "Сид сэмплера",
+        "tooltip": "При −1 используется сид музыкальной модели."
+      },
+      "download": {
+        "name": "Загрузка моделей",
+        "tooltip": "auto скачивает недостающие веса при первом запуске. off отключает загрузку."
+      },
+      "loop_depth": {
+        "name": "Глубина цикла"
+      },
+      "max_abc_tokens": {
+        "name": "Лимит токенов ABC"
+      },
+      "sampler": {
+        "name": "Сэмплер"
+      },
+      "scheduler": {
+        "name": "Расписание"
+      }
+    }
+  },
+  "AceFlashPlan": {
+    "display_name": "ACE Flash · Партитура",
+    "inputs": {
+      "caption": {
+        "name": "Описание звучания"
+      },
+      "lyrics": {
+        "name": "Текст песни"
+      },
+      "duration": {
+        "name": "Лимит, с",
+        "tooltip": "Верхняя граница в секундах. При 0 оценивается по тексту или партитуре."
+      },
+      "seed": {
+        "name": "Сид"
+      },
+      "options": {
+        "name": "Настройки"
+      },
+      "plan_yaml": {
+        "name": "План YAML"
+      }
+    }
+  },
+  "AceFlashPlanBatch": {
+    "display_name": "ACE Flash · Варианты партитуры",
+    "inputs": {
+      "caption": {
+        "name": "Описание звучания"
+      },
+      "lyrics": {
+        "name": "Текст песни"
+      },
+      "duration": {
+        "name": "Лимит, с",
+        "tooltip": "Верхняя граница в секундах. При 0 оценивается по тексту или партитуре."
+      },
+      "seed": {
+        "name": "Сид"
+      },
+      "options": {
+        "name": "Настройки"
+      },
+      "plan_yaml": {
+        "name": "План YAML"
+      },
+      "count": {
+        "name": "Количество"
+      }
+    }
+  },
+  "AceFlashSelectPlan": {
+    "display_name": "ACE Flash · Выбор партитуры",
+    "inputs": {
+      "plans": {
+        "name": "Варианты"
+      },
+      "index": {
+        "name": "Индекс"
+      }
+    }
+  },
+  "AceFlashRenderPlan": {
+    "display_name": "ACE Flash · Рендер партитуры",
+    "inputs": {
+      "plan": {
+        "name": "План"
+      },
+      "score_abc": {
+        "name": "Партитура ABC"
+      },
+      "plan_yaml": {
+        "name": "План YAML"
+      },
+      "options": {
+        "name": "Настройки"
+      }
+    }
+  },
+  "AceFlashDecodeLatents": {
+    "display_name": "ACE Flash · Декодирование латентов",
+    "inputs": {
+      "latents": {
+        "name": "Латенты"
+      }
+    }
+  },
+  "AceFlashGenerationInfo": {
+    "display_name": "ACE Flash · Параметры генерации",
+    "inputs": {
+      "generation_info": {
+        "name": "Параметры генерации"
+      }
+    }
+  },
+  "AceFlashWriteSong": {
+    "display_name": "ACE Flash · Сочинение песни",
+    "inputs": {
+      "idea": {
+        "name": "Идея песни"
+      },
+      "language": {
+        "name": "Язык",
+        "tooltip": "Язык текста песни. В режиме auto модель выбирает язык по описанию идеи. Качество текста зависит от выбранной GGUF-модели."
+      },
+      "length": {
+        "name": "Длина"
+      },
+      "model": {
+        "name": "Модель"
+      },
+      "seed": {
+        "name": "Сид"
+      },
+      "keep_model_loaded": {
+        "name": "Держать модель в памяти"
+      },
+      "instructions": {
+        "name": "Дополнительные инструкции"
+      },
+      "options": {
+        "name": "Настройки"
+      },
+      "instrumental": {
+        "name": "Инструментал"
+      }
+    }
+  }
+}

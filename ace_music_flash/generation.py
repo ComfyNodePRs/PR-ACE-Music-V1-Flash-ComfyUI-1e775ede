@@ -1,0 +1,147 @@
+"""Orchestrate the Flash stages. Plan data is JSON, only latents carry a tensor."""
+
+import json
+import re
+import time
+
+from . import checkpoints
+from .backends.resolve import resolve
+from .constants import DEFAULTS, FIELDS
+from .planning import check_tokens, duration_limit, plan_data, validate
+from .progress import NodeProgress, announce
+
+
+def stage(progress, name):
+    from comfy.model_management import throw_exception_if_processing_interrupted
+
+    throw_exception_if_processing_interrupted()
+    progress.text(name, force=True)
+
+
+def sampling(options, *stages):
+    return {f"{s}_{k}": options[f"{s}_{k}"] for s in stages for k in FIELDS}
+
+
+def mode(options, yaml):
+    if yaml.strip():
+        return {"plan_mode": "use supplied plan", "plan": yaml}
+    return {"plan_mode": "generate", **sampling(options, "plan")}
+
+
+def check_version(value, kind):
+    if not isinstance(value, dict) or value.get("format") != f"ace-flash-{kind}/1":
+        raise ValueError(f"Incompatible ACE Flash {kind} format")
+
+
+class Session:
+    """Hold the selected backend for all stages, including a batch of plans."""
+
+    def __init__(self, options, unique_id, pinned=None):
+        self.progress = NodeProgress(unique_id, title="ACE Flash")
+        self.opts = opts = {**DEFAULTS, **(options or {})}
+        self.backend = resolve(opts["backend"])
+        stage(self.progress, "Loading ACE Music Flash")
+        choice = opts["checkpoint"]
+        if pinned and choice == "auto":
+            choice = pinned
+        self.name, path = checkpoints.resolve(choice, opts["download"], self.progress)
+        self.model, self.clip, self.vae = self.backend.load(self.name, path)
+        self.ops = self.backend.ops
+
+    def plan(self, caption, lyrics, duration, seed, abc, yaml, force=False):
+        opts = self.opts
+        requested = opts["score_mode"]
+        if force and requested != "auto":
+            announce(self.progress.node_id, [("info", "Plan always generates a new score.")])
+        if force:
+            abc = ""
+        elif requested == "none":
+            if abc.strip():
+                announce(self.progress.node_id, [("warn", "Score disabled. Ignoring the ABC input.")])
+            abc = ""
+        elif requested == "provided" and not abc.strip():
+            raise ValueError("Connect or paste an ABC score in provided mode")
+        limit, source = duration_limit(duration, lyrics, abc)
+        check_tokens(self.clip, caption, lyrics, limit, abc, yaml)
+        generated = force or (requested == "auto" and not abc.strip())
+        if generated:
+            stage(self.progress, "Writing plan and ABC score")
+            abc, yaml = self.ops.AceMusicFlashGenerateABC.execute(
+                self.clip, caption, lyrics, limit, seed, max_abc_tokens=opts["max_abc_tokens"],
+                plan_mode=mode(opts, yaml), loop_depth=opts["loop_depth"], **sampling(opts, "abc")).result
+            if not abc.strip() or not yaml.strip():
+                raise ValueError("Empty score or plan. Increase max_abc_tokens or try another seed.")
+            plan_data(yaml)
+        return dict(format="ace-flash-plan/1", caption=caption, lyrics=lyrics, lm_seed=seed,
+                    duration=limit, duration_source=source, score_abc=abc, plan_yaml=yaml or None,
+                    model_name=self.name, backend=self.backend.name, revision=self.backend.revision,
+                    score_source="generated" if generated else "provided" if abc else "none",
+                    options=dict(opts))
+
+    def render(self, plan, score_abc="", plan_yaml=""):
+        from comfyui_version import __version__
+        from nodes import ConditioningZeroOut
+
+        check_version(plan, "plan")
+        start = time.perf_counter()
+        opts = self.opts
+        cap, lyrics, limit = plan["caption"], plan["lyrics"], plan["duration"]
+        seed = plan["lm_seed"]
+        abc = score_abc if score_abc.strip() else plan["score_abc"]
+        yaml = plan_yaml if plan_yaml.strip() else plan["plan_yaml"] or ""
+        check_tokens(self.clip, cap, lyrics, limit, abc, yaml)
+        meta = plan_data(yaml)
+        tempo = re.search(r"(?m)^Q:\s*(?:1/4\s*=\s*)?(\d+)", abc)
+        if tempo and meta.get("bpm") and str(meta["bpm"]) != tempo[1]:
+            announce(self.progress.node_id, [("warn", f"ABC tempo {tempo[1]}. DiT uses plan BPM {meta['bpm']}.")])
+        stage(self.progress, "Generating music tokens")
+        cond, seconds = self.ops.TextEncodeAceMusicFlash.execute(
+            self.clip, cap, lyrics, limit, seed, use_abc=False, abc=abc, plan_mode=mode(opts, yaml),
+            loop_depth=opts["loop_depth"], **sampling(opts, "music")).result
+        count = cond[0][1]["audio_codes"].shape[-1]
+        latent = self.ops.EmptyAceMusicFlashLatentAudio.execute(seconds, 1).result[0]
+        if list(latent["samples"].shape) != [1, 128, count]:
+            raise RuntimeError("ACE Flash latent length differs from the music tokens")
+        neg = ConditioningZeroOut().zero_out(cond)[0]
+        sampler_seed = opts["sampler_seed"] if opts["sampler_seed"] >= 0 else seed
+        stage(self.progress, "Sampling AB3")
+        samples = self.backend.runtime.sample(self.model, cond, neg, latent, sampler_seed, opts["steps"], opts["cfg"])
+        info = dict(plan, format="ace-flash-info/1", score_abc=abc, plan_yaml=yaml or None,
+                    model_name=self.name, sampler_seed=sampler_seed, music_seed=(seed + 1) % (2 ** 64),
+                    score_source="edited" if score_abc.strip() else plan["score_source"],
+                    effective_caption=(meta.get("caption") or cap) if yaml.strip() else None,
+                    backend_requested=opts["backend"], backend_used=self.backend.name,
+                    backend_revision=self.backend.revision, backend_reason=self.backend.reason,
+                    comfyui_version=__version__, steps=opts["steps"], cfg=opts["cfg"],
+                    sampler="ab3", scheduler="simple", denoise=1.0, render_options=opts,
+                    code_count=count, code_seconds=seconds, latent_shape=list(samples["samples"].shape),
+                    render_seconds=round(time.perf_counter() - start, 3))
+        data = dict(format="ace-flash-latents/1", samples=samples, info=info, decoder="flash-48k-v1")
+        audio, text = self.decode(data)
+        return audio, data, text
+
+    def decode(self, data):
+        import torch
+        from comfy_extras.nodes_audio import VAEDecodeAudio
+
+        check_version(data, "latents")
+        count = data["info"]["code_count"]
+        if data["decoder"] != "flash-48k-v1" or list(data["samples"]["samples"].shape) != [1, 128, count]:
+            raise ValueError("Incompatible ACE Flash latents or decoder")
+        stage(self.progress, "Decoding stereo audio")
+        audio = VAEDecodeAudio.execute(self.vae, data["samples"]).result[0]
+        wave = audio["waveform"]
+        if audio["sample_rate"] != 48000 or list(wave.shape) != [1, 2, count * 1920]:
+            raise ValueError("Unexpected Flash audio dimensions or sample rate")
+        if not torch.isfinite(wave).all() or not (wave.abs().amax(dim=-1) > 0).all():
+            raise ValueError("Decoder returned silent or non-finite audio")
+        info = dict(data["info"], sample_rate=48000, seconds=wave.shape[-1] / 48000,
+                    decoder=data["decoder"], decoder_backend=self.backend.name)
+        self.progress.finish("ACE Flash ready")
+        return audio, json.dumps(info, ensure_ascii=False, indent=2)
+
+
+def prepare(caption, lyrics, duration, plan_yaml, options, unique_id):
+    validate(caption, lyrics, duration)
+    plan_data(plan_yaml)
+    return Session(options, unique_id)

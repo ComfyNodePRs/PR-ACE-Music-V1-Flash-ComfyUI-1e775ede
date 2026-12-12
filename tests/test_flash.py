@@ -1,0 +1,189 @@
+"""Regression checks using small synthetic headers, no weights or network."""
+
+import hashlib
+import json
+import sys
+from types import SimpleNamespace
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from ace_music_flash import checkpoints as ck, download, nodes, planning
+from ace_music_flash.backends import resolve
+from ace_music_flash.constants import DEFAULTS
+
+
+def header():
+    data = {k: {"data_offsets": [0, 1]} for k in ck.KEYS}
+    data.update({"text_encoders.ace_" + k + "_tokenizer_json": {"data_offsets": [0, 1]} for k in ("lm", "dit")})
+    raw = json.dumps(data).encode()
+    return len(raw).to_bytes(8, "little") + raw + b"x"
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(ck, "roots", lambda: [tmp_path])
+    monkeypatch.setitem(sys.modules, "folder_paths", SimpleNamespace(
+        get_filename_list=lambda _: [p.name for p in tmp_path.glob("*.safetensors")]))
+    monkeypatch.setattr(download, "access_token", lambda: None)
+    monkeypatch.setattr(download, "_get", lambda *a, **k: pytest.fail("unexpected network"))
+    return tmp_path
+
+
+def test_local_renamed_and_replaced(folder):
+    path = folder / "renamed.safetensors"
+    path.write_bytes(header())
+    assert ck.resolve() == (path.name, path)
+    assert ck.resolve(policy="off")[1] == path
+    identity = nodes.GenerateSong.IS_CHANGED()
+    path.write_bytes(header()[:-1])
+    assert identity != nodes.GenerateSong.IS_CHANGED()
+    with pytest.raises(ValueError):
+        ck.resolve(path.name)
+    with pytest.raises(FileNotFoundError, match=ck.NAME):
+        ck.resolve(policy="off")
+    with pytest.raises(FileNotFoundError, match="selected"):
+        ck.resolve("missing.safetensors")
+
+
+@pytest.mark.parametrize("name", ["../a.safetensors", "D:/a.safetensors", "//host/a.safetensors",
+                                  r"..\a.safetensors", "/etc/x.safetensors", "weights.ckpt"])
+def test_relative_only(folder, name):
+    with pytest.raises(ValueError):
+        ck.resolve(name)
+
+
+def test_one_transfer_and_resume(folder, monkeypatch):
+    raw = header()
+    part = folder / (ck.NAME + ".part")
+    part.write_bytes(raw[:9])
+    monkeypatch.setattr(ck, "SIZE", len(raw))
+    monkeypatch.setattr(ck, "SHA", hashlib.sha256(raw).hexdigest())
+    calls = []
+
+    class Reply:
+        status_code = 206
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def iter_content(self, chunk_size):
+            assert not (folder / ck.NAME).exists()
+            yield raw[9:]
+
+    def receive(url, headers, stream):
+        calls.append(headers["Range"])
+        return Reply()
+
+    monkeypatch.setattr(download, "_get", receive)
+    monkeypatch.setattr(download, "_requests", lambda: SimpleNamespace())
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: ck.resolve(), range(2)))
+    assert results == [(ck.NAME, folder / ck.NAME)] * 2
+    assert calls == ["bytes=9-"]
+    assert not part.exists()
+
+
+def test_never_publish_wrong_digest(folder):
+    part = folder / "file.part"
+    part.write_bytes(b"bad")
+    dest = folder / "file"
+    with pytest.raises(download.DownloadError, match="SHA-256"):
+        download._finalize(str(part), download.Item("file", str(dest), 3, "bad"))
+    assert not dest.exists() and not part.exists()
+
+
+def test_backend_resolution(monkeypatch):
+    monkeypatch.setattr(resolve.native, "operations", lambda: "ops")
+    monkeypatch.setitem(sys.modules, "comfyui_version", SimpleNamespace(__version__="test"))
+    assert resolve.resolve("auto").name == "native"
+
+    def absent():
+        raise ImportError("No Flash")
+
+    monkeypatch.setattr(resolve.native, "operations", absent)
+    monkeypatch.setattr(resolve, "bundled", lambda: ("ops", "local"))
+    assert resolve.resolve("auto").name == "bundled"
+    with pytest.raises(RuntimeError, match="Native"):
+        resolve.resolve("native")
+    monkeypatch.setattr(resolve, "bundled", absent)
+    with pytest.raises(RuntimeError, match="Bundled"):
+        resolve.resolve("auto")
+
+
+def test_schemas_and_metadata(folder):
+    fields = nodes.Options.INPUT_TYPES()["required"]
+    defaults = {k: v[1]["default"] if len(v) > 1 else v[0][0] for k, v in fields.items()}
+    assert defaults == DEFAULTS == nodes.Options().build()[0]
+    assert len(nodes.NODE_CLASS_MAPPINGS) == 9
+    info = dict(format="ace-flash-info/1", lm_seed=0, sampler_seed=2**53-1, steps=15,
+                lyrics="test", caption="cap", model_name="flash", score_abc="abc", plan_yaml=None)
+    out = nodes.GenerationInfo().parse(json.dumps(info))
+    assert out[1] == 0 and out[6:] == (2**53-1, "abc", "")
+    del info["lm_seed"]
+    with pytest.raises(ValueError, match="lm_seed"):
+        nodes.GenerationInfo().parse(json.dumps(info))
+
+
+def test_select_plan():
+    item = {"score_abc": "X:1", "plan_yaml": "bpm: 120"}
+    assert nodes.SelectPlan().select([item], 8)["result"] == (item, "X:1", "bpm: 120")
+    with pytest.raises(ValueError):
+        nodes.SelectPlan().select([], 0)
+
+
+def test_prompt_limits():
+    for length in (0, 0.08, 600):
+        planning.validate("music", "[Verse]", length)
+    for length in (-1, 0.04, 601):
+        with pytest.raises(ValueError):
+            planning.validate("music", "", length)
+    with pytest.raises(ValueError, match="4096"):
+        planning.validate("music", "\u044f" * 4096, 31)
+    assert planning.duration_limit(0, "", "M:4/4\nQ:1/4=120\nV: 1\nA|B|\nV: 2\nZ2|\nV: 1\nC|")[0] == 10
+    assert planning.duration_limit(12, "", "") == (12, "explicit")
+
+
+def test_no_download_on_invalid_input(monkeypatch):
+    monkeypatch.setattr(ck, "resolve", lambda *a: pytest.fail("touched weights"))
+    with pytest.raises(ValueError, match="caption"):
+        nodes.GenerateSong().generate("", "", 10, 7)
+
+
+def test_incomplete_gguf(tmp_path, monkeypatch):
+    from ace_music_flash import llm
+
+    first = tmp_path / "big-00001-of-00002.gguf"
+    first.write_bytes(b"gguf")
+    monkeypatch.setattr(llm, "_kind", lambda _: {"why": ""})
+    assert "missing GGUF part" in llm.unfit(str(first))
+
+
+def test_supplied_score_is_required_before_loading(monkeypatch):
+    monkeypatch.setattr(ck, "resolve", lambda *a: pytest.fail("touched weights"))
+    with pytest.raises(ValueError, match="ABC"):
+        nodes.GenerateSong().generate("piano", "", 10, 7, options={"score_mode": "provided"})
+
+
+def test_writer_instrumental_and_repair(monkeypatch):
+    from ace_music_flash import llm, write_song
+
+    seeds = []
+    answers = iter(["Piano instrumental, 80 BPM", "Missing lyrics", "STYLE\nPop, 120 BPM\nLYRICS\n[Verse]\nRain falls"])
+
+    def respond(path, messages, seed, *args, **kwargs):
+        seeds.append(seed)
+        return next(answers)
+
+    monkeypatch.setenv("ACE_FLASH_CONSOLE_PROGRESS", "0")
+    monkeypatch.setattr(llm, "run", respond)
+    monkeypatch.setattr(llm, "resolve", lambda *args: "test.gguf")
+    monkeypatch.setattr(llm, "unload", lambda: None)
+    monkeypatch.setattr(write_song.devices, "validate", lambda value: value)
+    call = nodes.WriteSong().write
+    assert call("piano", "auto", "auto", "short", 0, False, instrumental=True)[1] == ""
+    assert "Rain falls" in call("rain", "auto", "auto", "short", 7, False)[1]
+    assert seeds == [0, 7, 8]
